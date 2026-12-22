@@ -1,0 +1,9 @@
+services:
+    gateway:
+        volumes:
+            - type: bind
+              source: ./docker/cloudflare.conf
+              target: /etc/nginx/valley-proxies/cloudflare.conf
+              read_only: true
+              bind:
+                  create_host_path: false

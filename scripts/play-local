@@ -1,0 +1,162 @@
+#!/usr/bin/env bash
+set +x
+# shellcheck source=scripts/local.bash
+source "$(dirname -- "$0")/local.bash"
+# shellcheck source=scripts/postgres.bash
+source scripts/postgres.bash
+
+if [[ ${1-} == --help ]]; then
+    printf '%s\n' 'Run scripts/play-local to build and play on loopback. Ctrl-C stops the four services.' \
+        'Keep .env, the database volume and browser cookies for anonymous saves.' \
+        'A fresh checkout can use a pre-exported local DATABASE_URL or a new rootless Podman database.' \
+        'For a second installation set HEARTHSTEAD_DB_CONTAINER, HEARTHSTEAD_DB_VOLUME and HEARTHSTEAD_DB_PORT.' \
+        'APP_URL and REVERB_PORT may select alternate loopback ports.'
+    exit
+fi
+(( $# == 0 )) || die 'Use scripts/play-local --help for options.'
+
+# Only read simple, public settings. Laravel handles credentials and dotenv syntax.
+setting() {
+    [[ -f .env ]] || return 0
+    awk -v key="$1" 'index($0,key "=")==1 {value=substr($0,length(key)+2); exit}
+        END {gsub(/^[ \t"\047]+|[ \t\r"\047]+$/, "", value); print value}' .env
+}
+
+valid_port() {
+    [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 ))
+}
+
+port_free() {
+    local bound
+    bound=$(ss -Hltn "sport = :$1" 2>/dev/null) || die 'Cannot check listening ports.'
+    [[ -z $bound ]]
+}
+
+make_config() {
+    local line app_key app_id app_public app_secret
+    app_key=$(openssl rand -base64 32)
+    app_id=$(openssl rand -hex 12)
+    app_public=$(openssl rand -hex 16)
+    app_secret=$(openssl rand -hex 32)
+    while IFS= read -r line || [[ -n $line ]]; do
+        case $line in
+            APP_KEY=*) line="APP_KEY=base64:$app_key" ;;
+            APP_URL=*) line="APP_URL=$APP_URL" ;;
+            DATABASE_URL=*) line="DATABASE_URL='$new_url'" ;;
+            REVERB_APP_ID=*) line="REVERB_APP_ID=$app_id" ;;
+            REVERB_APP_KEY=*) line="REVERB_APP_KEY=$app_public" ;;
+            REVERB_APP_SECRET=*) line="REVERB_APP_SECRET=$app_secret" ;;
+            REVERB_HOST=*) line="REVERB_HOST=$REVERB_HOST" ;;
+            REVERB_PORT=*) line="REVERB_PORT=$REVERB_PORT" ;;
+            REVERB_SERVER_PORT=*) line="REVERB_SERVER_PORT=$REVERB_PORT" ;;
+        esac
+        printf '%s\n' "$line"
+    done <.env.example >"$session/.env"
+    if [[ $managed == true ]]; then
+        printf '\nHEARTHSTEAD_DB_CONTAINER=%s\nHEARTHSTEAD_DB_VOLUME=%s\nHEARTHSTEAD_DB_PORT=%s\n' \
+            "$db_container" "$db_volume" "$db_port" >>"$session/.env"
+    else
+        printf '\nHEARTHSTEAD_DB_MANAGED=false\n' >>"$session/.env"
+    fi
+}
+
+database_endpoint() {
+    "$game" local:database endpoint </dev/null 2>/dev/null ||
+        die 'Invalid local configuration. Check APP_ENV, the app and Reverb keys, and the loopback PostgreSQL URL.'
+}
+
+require node npm ss flock
+[[ ! -L .env && ( ! -e .env || -f .env ) ]] || die 'Expected .env to be an ordinary private file.'
+[[ ! -e public/hot ]] || die 'Stop the Vite development server and check public/hot before playing.'
+mkdir -p target
+exec 9>target/play-local.lock
+flock -n 9 || die 'A local launcher is already active in this checkout.'
+
+new_url=${DATABASE_URL-}
+if [[ -f .env ]]; then
+    [[ -z $new_url ]] || die 'Unset the inherited DATABASE_URL to use the existing .env.'
+    for key in APP_KEY DATABASE_URL REVERB_APP_ID REVERB_APP_KEY REVERB_APP_SECRET VITE_REVERB_APP_KEY; do
+        grep -Eq "^${key}=['\"]?[^'\"#[:space:]]" .env || die "The existing .env needs $key. Restore its original value."
+    done
+fi
+unset DATABASE_URL TEST_DATABASE_URL APP_KEY REVERB_APP_ID REVERB_APP_SECRET REVERB_APP_KEY VITE_REVERB_APP_KEY
+unset APP_NAME APP_ENV DB_CONNECTION DB_WRITE_URL DB_READ_HOSTS SESSION_COOKIE
+export APP_URL=${APP_URL:-$(setting APP_URL)}
+export REVERB_HOST=${REVERB_HOST:-$(setting REVERB_HOST)}
+export REVERB_PORT=${REVERB_PORT:-$(setting REVERB_PORT)}
+: "${APP_URL:=http://127.0.0.1:8000}" "${REVERB_HOST:=127.0.0.1}" "${REVERB_PORT:=8514}"
+[[ $APP_URL =~ ^http://(127\.0\.0\.1|localhost):([0-9]+)/?$ ]] || die 'APP_URL must be http://127.0.0.1:PORT or http://localhost:PORT.'
+web_port=${BASH_REMATCH[2]}
+[[ $REVERB_HOST == 127.0.0.1 || $REVERB_HOST == localhost ]] || die 'REVERB_HOST must be loopback.'
+valid_port "$web_port" && valid_port "$REVERB_PORT" && [[ $web_port != "$REVERB_PORT" ]] ||
+    die 'Select distinct web and Reverb ports between 1 and 65535.'
+if ! port_free "$web_port" || ! port_free "$REVERB_PORT"; then
+    die 'The web or Reverb port is in use.'
+fi
+
+export APP_DEBUG=false
+export SERVER_HOST=127.0.0.1 SERVER_PORT=$web_port SERVER_SHUTDOWN_TIMEOUT=5
+export REVERB_SERVER_HOST=127.0.0.1 REVERB_SERVER_PORT=$REVERB_PORT REVERB_SCHEME=http
+export REVERB_APP_ALLOWED_ORIGINS=127.0.0.1,localhost
+export REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=none BROADCAST_CONNECTION=reverb
+export VITE_REVERB_HOST=$REVERB_HOST VITE_REVERB_PORT=$REVERB_PORT VITE_REVERB_SCHEME=http
+export QUEUE_CONNECTION=database INERTIA_SSR=false LARAVEL_CLOUD=false
+
+db_container=${HEARTHSTEAD_DB_CONTAINER:-$(setting HEARTHSTEAD_DB_CONTAINER)}
+db_volume=${HEARTHSTEAD_DB_VOLUME:-$(setting HEARTHSTEAD_DB_VOLUME)}
+db_port=${HEARTHSTEAD_DB_PORT:-$(setting HEARTHSTEAD_DB_PORT)}
+: "${db_container:=hearthstead-postgres}" "${db_volume:=hearthstead-db}" "${db_port:=55482}"
+if [[ ! $db_container =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ || ! $db_volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] ||
+    ! valid_port "$db_port"; then
+    die 'Invalid Podman container, volume or port setting.'
+fi
+
+build_game
+managed=false
+if [[ ! -f .env ]]; then
+    require openssl
+    if [[ -z $new_url ]]; then
+        managed=true
+        [[ $db_port != "$web_port" && $db_port != "$REVERB_PORT" ]] || die 'Choose a separate PostgreSQL port.'
+        db_password=$(openssl rand -hex 32)
+        new_url="postgresql://hearthstead:$db_password@127.0.0.1:$db_port/hearthstead"
+    elif [[ $new_url == *"'"* || $new_url =~ [[:space:]] ]]; then
+        die 'Use a percent-encoded local DATABASE_URL.'
+    fi
+    make_config
+    endpoint=$(cd "$session" && database_endpoint)
+    if [[ $managed == true ]]; then new_postgres; fi
+    unset new_url db_password
+    ln -T "$session/.env" .env || die 'Could not create a private .env. No existing file was replaced.'
+    unlink "$session/.env"
+else
+    endpoint=$(database_endpoint)
+    if [[ -n $(setting HEARTHSTEAD_DB_CONTAINER) ]]; then
+        [[ $endpoint == "hearthstead:$db_port" && $db_volume == "$(setting HEARTHSTEAD_DB_VOLUME)" &&
+            $db_container == "$(setting HEARTHSTEAD_DB_CONTAINER)" ]] || die 'The saved Podman configuration conflicts with the requested setup.'
+        managed=true
+    elif [[ $(setting HEARTHSTEAD_DB_MANAGED) != false && $endpoint == "hearthstead:$db_port" ]] && port_free "$db_port"; then
+        # A pre-launcher checkout may have its original container stopped after reboot.
+        managed=true
+    fi
+fi
+if [[ $managed == true ]]; then start_postgres; fi
+
+if [[ ! -x node_modules/.bin/vp || package-lock.json -nt node_modules/.package-lock.json ||
+      package.json -nt node_modules/.package-lock.json ]]; then
+    printf 'Installing locked frontend dependencies…\n'
+    run_step 'npm ci' npm ci --include=dev --no-audit --no-fund
+fi
+printf 'Building browser assets…\n'
+run_step 'npm run build' npm run build
+migrate_game
+
+start_child Reverb "$game" reverb:start --host=127.0.0.1 --port="$REVERB_PORT"
+start_child Worker "$game" queue:work database --queue=homesteads,default --sleep=1
+start_child Scheduler "$game" schedule:work
+start_child Web "$game"
+printf 'Starting Hearthstead at %s — Ctrl-C stops this session.\n' "$APP_URL"
+status=0
+wait -n -p stopped || status=$?
+[[ -n ${stopped-} ]] || die 'A child exited during startup. Stopping the remaining services.'
+die "${children[$stopped]} exited unexpectedly (exit $status). Stopping the remaining services."

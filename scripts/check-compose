@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set +x
+set -euo pipefail
+umask 077
+cd -- "$(dirname -- "$0")/.."
+[[ $# == 0 ]] || { echo 'Usage: scripts/check-compose' >&2; exit 2; }
+[[ -x node_modules/.bin/playwright ]] || { echo 'Run npm ci first.' >&2; exit 1; }
+endpoint=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
+[[ $endpoint == unix://* ]] || { echo 'Use a local Docker engine for playtests.' >&2; exit 1; }
+
+# Every resource, including the database, belongs to this disposable project.
+unset "${!VALLEY_@}"
+# Keep the sale playtest in business hours regardless of the host clock.
+# IANA Etc/GMT names use the opposite sign to UTC offsets.
+printf -v VALLEY_MARKET_TIMEZONE 'Etc/GMT%+d' "$((10#$(date -u +%H) - 12))"
+export VALLEY_MARKET_TIMEZONE
+id="mossbrook-test-$(openssl rand -hex 8)"
+temp=$(mktemp -d)
+export VALLEY_ENV_FILE="$temp/stack.env" VALLEY_TAG=$id
+VALLEY_PORT=$(node -e "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")
+export VALLEY_PORT
+export MOSSBROOK_TEST_URL="http://127.0.0.1:$VALLEY_PORT"
+export MOSSBROOK_QA_SIGNUP_FILE="$temp/first-player"
+compose_test() { scripts/valley-compose -p "$id" "$@"; }
+cleanup() {
+    if [[ -f $VALLEY_ENV_FILE ]]; then
+        compose_test down --volumes --rmi all || echo "Check the temporary project $id." >&2
+    fi
+    rm -rf -- "$temp"
+}
+trap cleanup EXIT
+scripts/prepare-docker
+compose_test build
+# Replay both proxy topologies entirely inside a disposable loopback network.
+for mode in direct cloudflare; do
+    mounts=()
+    if [[ $mode == cloudflare ]]; then
+        mounts=(-v "$PWD/docker/cloudflare.conf:/etc/nginx/valley-proxies/cloudflare.conf:ro,z")
+    fi
+    docker run --rm -i --network none --pull never "${mounts[@]}" \
+        -e VALLEY_HOST=valley.test -e VALLEY_PROXY_IP=127.0.0.1 -e VALLEY_SCHEME=https \
+        -e NGINX_LOCAL_RESOLVERS=127.0.0.1 -e MODE="$mode" \
+        "localhost/mossbrook-gateway:$VALLEY_TAG" sh -es <<'GATEWAY'
+envsubst '${VALLEY_HOST} ${VALLEY_PROXY_IP} ${VALLEY_SCHEME} ${NGINX_LOCAL_RESOLVERS}' \
+    < /etc/nginx/templates/default.conf.template | sed 's/app:8000;/127.0.0.1:8000;/' > /etc/nginx/conf.d/test.conf
+echo 'server { listen 127.0.0.1:8000; return 200 "$http_x_forwarded_for"; }' >> /etc/nginx/conf.d/test.conf
+nginx
+address() {
+    curl -fsS --retry 3 --retry-connrefused --max-time 3 -H "Host: valley.test" \
+        -H "X-Forwarded-For: $1" http://127.0.0.1:8080/
+}
+test "$(address '192.0.2.5, 198.51.100.4')" = 198.51.100.4
+if [ "$MODE" = cloudflare ]; then
+    test "$(address '192.0.2.5, 198.51.100.4, 172.64.1.1')" = 198.51.100.4
+    test "$(address '2001:db8::f, 2606:4700::a')" = 2001:db8::f
+else
+    test "$(address '198.51.100.4, 172.64.1.1')" = 172.64.1.1
+fi
+echo "Visitor address passed for $MODE"
+GATEWAY
+done
+compose_test up --no-build -d --wait --wait-timeout 120
+compose_test exec -T app hearthstead valley:bootstrap > "$MOSSBROOK_QA_SIGNUP_FILE"
+node_modules/.bin/playwright test tests/browser --workers=1 --reporter=line --output="$temp/browser"
+compose_test exec -T postgres pg_dump -U mossbrook -Fc --no-owner --no-privileges mossbrook > "$temp/backup.dump"
+compose_test exec -T postgres createdb -U postgres -O mossbrook mossbrook_check
+compose_test exec -T postgres pg_restore -U mossbrook -d mossbrook_check --no-owner --no-privileges --exit-on-error --single-transaction < "$temp/backup.dump"
+fingerprint() {
+    compose_test exec -T postgres psql -U mossbrook -d "$1" -XAt -v ON_ERROR_STOP=1 <<'SQL'
+SELECT count(*) FROM homesteads;
+SELECT count(*) FROM guestbook_entries;
+SELECT count(*) FROM failed_jobs;
+SELECT md5(string_agg(row(id,homestead_id,kind,x,z,rotation)::text,',' ORDER BY id))
+FROM placed_objects WHERE kind IN ('workbench','tent');
+SQL
+}
+fingerprint mossbrook > "$temp/before"
+fingerprint mossbrook_check > "$temp/restored"
+cmp "$temp/before" "$temp/restored"
+[[ $(sed -n '2p' "$temp/restored") -gt 0 && $(sed -n '3p' "$temp/restored") == 0 ]]
+echo 'Game, browser, shared homes and backup checks passed.'

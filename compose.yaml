@@ -1,0 +1,158 @@
+name: mossbrook
+
+x-app: &app
+    image: localhost/mossbrook-valley:${VALLEY_TAG:-local}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+        - /tmp:mode=1777,size=64m
+    volumes:
+        - storage:/game/storage
+    environment: &settings
+        APP_NAME: Mossbrook Valley
+        APP_URL: ${VALLEY_URL:?Run scripts/prepare-docker first}
+        APP_KEY: ${VALLEY_APP_KEY:?Generate a dedicated key}
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        SERVER_HOST: 0.0.0.0
+        SERVER_PORT: '8000'
+        SERVER_SHUTDOWN_TIMEOUT: '20'
+        HEARTHSTEAD_INVITE_REQUIRED: 'true'
+        HEARTHSTEAD_MARKET_TIMEZONE: ${VALLEY_MARKET_TIMEZONE:-America/New_York}
+        HEARTHSTEAD_TRUST_PROXY: 'false'
+        LOG_CHANNEL: stderr
+        LOG_LEVEL: info
+        OTEL_SDK_DISABLED: 'true'
+        SESSION_DRIVER: database
+        SESSION_COOKIE: mossbrook_session
+        SESSION_LIFETIME: '120'
+        SESSION_ENCRYPT: 'true'
+        SESSION_HTTP_ONLY: 'true'
+        SESSION_SAME_SITE: lax
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        DB_CONNECTION: postgres
+        DATABASE_URL: postgres://mossbrook:${VALLEY_DB_PASSWORD:?Set a URL-safe database password}@postgres:5432/mossbrook
+        BROADCAST_CONNECTION: reverb
+        REVERB_APP_ID: mossbrook
+        REVERB_APP_KEY: ${VALLEY_REVERB_KEY:?Set the public Reverb identifier}
+        REVERB_APP_SECRET: ${VALLEY_REVERB_SECRET:?Set the private Reverb signing secret}
+        REVERB_HOST: reverb
+        REVERB_PORT: '8514'
+        REVERB_SCHEME: http
+        REVERB_SERVER_HOST: 0.0.0.0
+        REVERB_SERVER_PORT: '8514'
+        REVERB_APP_ALLOWED_ORIGINS: ${VALLEY_HOST:?Set the site hostname without a port}
+        REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM: none
+        INERTIA_SSR: 'false'
+        MAIL_MAILER: log
+
+x-mail: &mail
+    HEARTHSTEAD_MAIL: ${VALLEY_MAIL:-false}
+    RESEND_API_KEY: ${VALLEY_RESEND_KEY:-}
+    RESEND_EMAIL: ${VALLEY_RESEND_EMAIL:-}
+    MAIL_FROM_NAME: Mossbrook Valley
+
+x-ready: &ready
+    postgres:
+        condition: service_healthy
+    migrate:
+        condition: service_completed_successfully
+
+x-probe: &probe
+    interval: 10s
+    start_period: 15s
+    timeout: 5s
+    retries: 6
+
+services:
+    postgres:
+        build:
+            context: .
+            dockerfile: docker/postgres.Dockerfile
+        image: localhost/mossbrook-postgres:${VALLEY_TAG:-local}
+        pull_policy: never
+        restart: unless-stopped
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_DB: mossbrook
+            POSTGRES_PASSWORD: ${VALLEY_POSTGRES_PASSWORD:?Set an administrator password}
+            VALLEY_DB_PASSWORD: ${VALLEY_DB_PASSWORD:?Set a URL-safe game password}
+        volumes:
+            - data:/var/lib/postgresql/data
+        healthcheck:
+            <<: *probe
+            test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'mossbrook', '-d', 'mossbrook']
+
+    migrate:
+        <<: *app
+        restart: 'no'
+        command: ['migrate', '--force']
+        depends_on:
+            postgres:
+                condition: service_healthy
+
+    reverb:
+        <<: *app
+        command: ['reverb:start']
+        depends_on: *ready
+        healthcheck:
+            <<: *probe
+            test: ['CMD', 'health', '8514']
+
+    app:
+        <<: *app
+        build: .
+        environment:
+            <<: [*settings, *mail]
+            HEARTHSTEAD_TRUST_PROXY: 'true'
+        depends_on: *ready
+        healthcheck:
+            <<: *probe
+            test: ['CMD', 'health', '8000']
+
+    worker:
+        <<: *app
+        command: ['queue:work', 'database', '--queue=homesteads,default', '--sleep=1']
+        environment:
+            <<: [*settings, *mail]
+        depends_on: *ready
+
+    scheduler:
+        <<: *app
+        command: ['schedule:work']
+        depends_on: *ready
+
+    gateway:
+        build:
+            context: .
+            dockerfile: docker/gateway.Dockerfile
+        image: localhost/mossbrook-gateway:${VALLEY_TAG:-local}
+        pull_policy: never
+        restart: unless-stopped
+        security_opt: [no-new-privileges:true]
+        cap_drop: [ALL]
+        environment:
+            VALLEY_HOST: ${VALLEY_HOST:?Set the site hostname}
+            VALLEY_SCHEME: ${VALLEY_SCHEME:-https}
+            VALLEY_PROXY_IP: ${VALLEY_PROXY_IP:-127.0.0.1}
+            NGINX_ENTRYPOINT_LOCAL_RESOLVERS: '1'
+            NGINX_ENVSUBST_FILTER: '^(VALLEY_|NGINX_LOCAL_RESOLVERS)'
+        ports:
+            - '${VALLEY_BIND:-127.0.0.1}:${VALLEY_PORT:-8240}:8080'
+        depends_on:
+            app:
+                condition: service_healthy
+            reverb:
+                condition: service_healthy
+        healthcheck:
+            <<: *probe
+            test: ['CMD-SHELL', "wget -q -O /dev/null --header='Host: ${VALLEY_HOST}' http://127.0.0.1:8080/up"]
+
+volumes:
+    data:
+    storage:

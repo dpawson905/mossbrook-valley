@@ -1,0 +1,11 @@
+services:
+    gateway:
+        networks:
+            default: {}
+            proxy:
+                aliases: [mossbrook-gateway]
+
+networks:
+    proxy:
+        external: true
+        name: ${VALLEY_PROXY_NETWORK:?Set the existing proxy network name}

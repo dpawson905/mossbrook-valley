@@ -1,0 +1,47 @@
+map $uri $valley_service {
+    default app:8000;
+    ~^/app/[a-zA-Z0-9_-]+$ reverb:8514;
+}
+map $http_upgrade $valley_connection {
+    default close;
+    websocket upgrade;
+}
+server {
+    listen 8080 default_server;
+    server_name _;
+    return 421;
+}
+server {
+    listen 8080;
+    server_name ${VALLEY_HOST};
+    server_tokens off;
+    access_log off;
+    client_max_body_size 2m;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+    # The default trusts only the address appended by our TLS proxy.
+    # The optional Cloudflare mount also trusts the intervening edge.
+    set_real_ip_from ${VALLEY_PROXY_IP};
+    real_ip_header X-Forwarded-For;
+    include /etc/nginx/valley-proxies/*.conf;
+    gzip on;
+    gzip_types application/javascript text/javascript text/css application/json image/svg+xml;
+    gzip_min_length 1024;
+
+    # Publishing and Reverb management stay on the private network.
+    location ^~ /apps { return 404; }
+
+    location / {
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $valley_connection;
+        proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Host "";
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-Proto ${VALLEY_SCHEME};
+        proxy_read_timeout 180s;
+        proxy_pass http://$valley_service;
+    }
+}

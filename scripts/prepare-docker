@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+file=${VALLEY_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mossbrook/compose.env}
+port=${VALLEY_PORT:-8240}
+url=${1:-http://127.0.0.1:$port}
+url=${url%/}
+die() { printf '%s\n' "$1" >&2; exit 1; }
+[[ $# -le 1 && $port =~ ^[1-9][0-9]{0,4}$ && $port -le 65535 ]] || die 'Usage: scripts/prepare-docker [https://your-hostname]'
+[[ $url =~ ^(https?)://([a-zA-Z0-9][a-zA-Z0-9.-]*)(:[1-9][0-9]{0,4})?$ ]] || die 'Provide the site origin without a path.'
+scheme=${BASH_REMATCH[1]}
+host=${BASH_REMATCH[2],,}
+if [[ $scheme == http ]]; then
+    [[ $url == "http://127.0.0.1:$port" || $url == "http://localhost:$port" ]] || die 'Use HTTPS for a hosted game.'
+fi
+[[ ! -e $file && ! -L $file ]] || die "Keeping the existing settings in $file."
+command -v openssl >/dev/null || die 'Install openssl first.'
+mkdir -p -- "$(dirname -- "$file")"
+temp=$(mktemp -- "$file.XXXXXXXX")
+trap 'rm -f -- "$temp"' EXIT
+{
+    printf 'VALLEY_URL=%s\nVALLEY_HOST=%s\nVALLEY_SCHEME=%s\n' "$url" "$host" "$scheme"
+    printf 'VALLEY_BIND=127.0.0.1\nVALLEY_PORT=%s\n' "$port"
+    printf 'VALLEY_APP_KEY=base64:'
+    openssl rand -base64 32
+    printf 'VALLEY_POSTGRES_PASSWORD='
+    openssl rand -hex 32
+    printf 'VALLEY_DB_PASSWORD='
+    openssl rand -hex 32
+    printf 'VALLEY_REVERB_KEY='
+    openssl rand -hex 16
+    printf 'VALLEY_REVERB_SECRET='
+    openssl rand -hex 32
+    printf 'VALLEY_MAIL=false\nVALLEY_RESEND_KEY=\nVALLEY_RESEND_EMAIL=\n'
+} > "$temp"
+ln -T -- "$temp" "$file"
+printf 'Saved private settings to %s\nKeep this file with your database backups.\n' "$file"

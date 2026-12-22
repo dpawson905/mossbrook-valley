@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set +x
+# shellcheck source=scripts/local.bash
+source "$(dirname -- "$0")/local.bash"
+
+if [[ ${1-} == --help ]]; then
+    printf '%s\n' 'Export TEST_DATABASE_URL for a dedicated empty local PostgreSQL database, then run scripts/check-scheduler.' \
+        'Stop other workers for that database first. This migrates the database and runs one real scheduled job.'
+    exit
+fi
+(( $# == 0 )) || die 'Use TEST_DATABASE_URL in the environment only.'
+[[ ${TEST_DATABASE_URL-} == postgres://* || ${TEST_DATABASE_URL-} == postgresql://* ]] ||
+    die 'Set TEST_DATABASE_URL to a dedicated empty local PostgreSQL database.'
+test_url=$TEST_DATABASE_URL
+unset TEST_DATABASE_URL DATABASE_URL RUST_MIN_STACK
+require openssl
+build_game
+
+# Laravel reads dotenv from the working directory. Keep the checkout out of this check.
+cd "$session"
+unset DB_WRITE_URL DB_READ_HOSTS DB_QUEUE_CONNECTION DB_QUEUE_FAILED_CONNECTION APP_PREVIOUS_KEYS
+export APP_ENV=testing APP_DEBUG=false LARAVEL_CLOUD=false BROADCAST_CONNECTION=discard
+export DATABASE_URL="$test_url" DB_CONNECTION=postgres QUEUE_CONNECTION=database
+export DB_QUEUE_TABLE=jobs DB_QUEUE_FAILED_TABLE=failed_jobs CACHE_STORE=memory LOG_CHANNEL=stderr
+key=$(openssl rand -base64 32)
+export APP_KEY="base64:$key"
+migrate_game
+run_step 'Expected an empty queue, no players and no failed jobs' "$game" local:database empty
+# Exercise the default-stack debug binary, including the schedule command's dispatch path.
+run_step 'Schedule dispatch' "$game" schedule:run --no-interaction
+run_step 'Expected exactly one fresh homesteads job and no failures' "$game" local:database queued
+run_step 'Database worker' "$game" queue:work database --queue=homesteads,default --stop-when-empty
+run_step 'Expected no queued or failed jobs after the worker' "$game" local:database empty
+printf 'Default-stack scheduler passed. Queued jobs 0 → 1 → 0, failed jobs 0.\n'

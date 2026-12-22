@@ -1,0 +1,8 @@
+#!/bin/bash
+set -euo pipefail
+# Laravel checks the Host even on private probes in production.
+host=${APP_URL#*://}
+exec 3<>"/dev/tcp/127.0.0.1/$1"
+printf 'GET /up HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "${host%%/*}" >&3
+read -r -t 3 protocol code rest <&3
+[[ $protocol == HTTP/* && $code == 200 ]]

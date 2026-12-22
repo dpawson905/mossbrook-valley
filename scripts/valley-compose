@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+file=${VALLEY_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/mossbrook/compose.env}
+if [[ ! -f $file ]]; then
+    printf '%s\n' 'Run scripts/prepare-docker first.' >&2
+    exit 1
+fi
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+exec docker compose -f "$root/compose.yaml" --env-file "$file" "$@"

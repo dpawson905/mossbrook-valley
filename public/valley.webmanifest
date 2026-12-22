@@ -1,0 +1,29 @@
+{
+    "id": "/",
+    "name": "Mossbrook Valley",
+    "short_name": "Mossbrook",
+    "description": "Find a clearing, grow a garden and share a quiet coastal island with friends.",
+    "lang": "en",
+    "start_url": "/",
+    "scope": "/",
+    "display_override": ["fullscreen", "standalone"],
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#304d41",
+    "theme_color": "#304d41",
+    "categories": ["games"],
+    "icons": [
+        { "src": "/art/mossbrook-192.png", "sizes": "192x192", "type": "image/png" },
+        { "src": "/art/mossbrook-512.png", "sizes": "512x512", "type": "image/png" },
+        { "src": "/art/mossbrook-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ],
+    "screenshots": [
+        { "src": "/art/island/falls.webp", "sizes": "1440x810", "type": "image/webp", "label": "Mossveil Falls" },
+        {
+            "src": "/art/island/garden.webp",
+            "sizes": "1440x810",
+            "type": "image/webp",
+            "label": "A kitchen garden in the valley"
+        }
+    ]
+}
