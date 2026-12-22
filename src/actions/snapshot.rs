@@ -86,7 +86,7 @@ impl Snapshot {
     }
 
     pub(super) async fn read(user: User, home: Homestead, time: Clock, plot: Plot) -> laravel::Result<Self> {
-        let terrain = WorldMap::load(&home, &plot, time.precise).await?;
+        let terrain = WorldMap::load(&home, &plot, &time).await?;
         Self::with_map(user, home, time, plot, terrain).await
     }
 

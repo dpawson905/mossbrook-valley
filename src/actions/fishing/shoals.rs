@@ -9,6 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use super::{Outcome, ReelWindow};
+use crate::actions::clock::Clock;
 use crate::actions::plot::{
     Tile,
     terrain::{Habitat, MAX_X, OCEAN_Z, WIDTH},
@@ -35,6 +36,7 @@ struct Anchor {
     shore: Option<Shore>,
     habitat: Habitat,
     fixed_kind: Option<FishKind>,
+    winter_kind: Option<FishKind>,
 }
 
 static CLASSIC: LazyLock<Vec<Anchor>> = LazyLock::new(|| anchors(Layout::Classic));
@@ -43,18 +45,19 @@ static VALLEY: LazyLock<Vec<Anchor>> = LazyLock::new(|| anchors(Layout::Valley))
 pub(in crate::actions) async fn load(
     home: &Homestead,
     side_water: &BTreeSet<Tile>,
-    now: Timestamp,
+    time: &Clock,
 ) -> laravel::Result<Vec<Swimmer>> {
     let anchors = match home.layout {
         Layout::Classic => &*CLASSIC,
         Layout::Valley => &*VALLEY,
     };
-    let lines = reservations(home.island_id(), now).await?;
+    let lines = reservations(home.island_id(), time.precise).await?;
+    let winter = time.season() == "winter";
     let terrain = home.terrain();
     Ok(anchors
         .iter()
         .filter(|a| !terrain.is_side_water(a.tile) || side_water.contains(&a.tile))
-        .map(|a| a.swimmer(home, &lines, now.as_second()))
+        .map(|a| a.swimmer(home, &lines, time.precise.as_second(), winter))
         .collect())
 }
 
@@ -138,14 +141,15 @@ pub(super) async fn rest(
 }
 
 impl Anchor {
-    fn swimmer(&self, home: &Homestead, lines: &BTreeMap<u32, u64>, now: i64) -> Swimmer {
+    fn swimmer(&self, home: &Homestead, lines: &BTreeMap<u32, u64>, now: i64, winter: bool) -> Swimmer {
         // Coordinate ids survive list reordering and old structures covering a branch.
         let id = (self.tile.z * WIDTH + self.tile.x + 1) as u32;
         let seed = Sha256::new()
             .chain_update(home.island_id().to_be_bytes())
             .chain_update(id.to_be_bytes())
             .finalize();
-        let kind = self.fixed_kind.unwrap_or(match (self.habitat, seed[0]) {
+        let visitor = self.winter_kind.filter(|_| winter);
+        let kind = visitor.or(self.fixed_kind).unwrap_or(match (self.habitat, seed[0]) {
             (Habitat::Creek, 0..=110) => FishKind::BrookTrout,
             (Habitat::Creek, 111..=199) => FishKind::Bluegill,
             (Habitat::Creek, _) => FishKind::Perch,
@@ -239,11 +243,23 @@ fn anchors(layout: Layout) -> Vec<Anchor> {
             fixed.insert(selected[selected.len() / 2], FishKind::Butterflyfish);
             fixed.insert(selected[3 * selected.len() / 4], FishKind::RedSnapper);
         }
+        // Winter visitors only borrow unassigned sites, so the year-round journal stays complete.
+        let spare: Vec<_> = selected.iter().copied().filter(|t| !fixed.contains_key(t)).collect();
+        let common = if habitat == Habitat::Creek {
+            FishKind::ArcticChar
+        } else {
+            FishKind::Cod
+        };
+        let mut winter: BTreeMap<_, _> = spare.iter().skip(1).step_by(3).map(|&tile| (tile, common)).collect();
+        if habitat == Habitat::Creek {
+            winter.insert(spare[spare.len() / 2], FishKind::SnowKoi);
+        }
         sites.extend(selected.into_iter().map(|tile| Anchor {
             tile,
             shore,
             habitat,
             fixed_kind: fixed.get(&tile).copied(),
+            winter_kind: winter.get(&tile).copied(),
         }));
     };
     populate(terrain.creek_tiles().collect(), None, Habitat::Creek);

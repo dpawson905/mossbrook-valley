@@ -4,10 +4,10 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
-use laravel::time::Timestamp;
 use serde::Serialize;
 
 use super::{Plot, Tile};
+use crate::actions::clock::Clock;
 use crate::actions::fishing::shoals::{self, Swimmer};
 use crate::models::{Homestead, Layout, Shore};
 
@@ -160,7 +160,7 @@ pub struct WorldMap {
 }
 
 impl WorldMap {
-    pub async fn load(home: &Homestead, plot: &Plot, now: Timestamp) -> laravel::Result<Self> {
+    pub async fn load(home: &Homestead, plot: &Plot, time: &Clock) -> laravel::Result<Self> {
         let mut landmarks = plot.terrain.layout.landmarks();
         landmarks[0].name = Cow::Owned(home.name.clone());
         let owner_spawn = home.spawn();
@@ -176,7 +176,7 @@ impl WorldMap {
             cleared_brush: home.cleared_brush.0.clone(),
             terrain: plot.terrain,
             reserved: plot.reserved.clone(),
-            shoals: shoals::load(home, &side_water, now).await?,
+            shoals: shoals::load(home, &side_water, time).await?,
             side_water,
             landmarks,
         })

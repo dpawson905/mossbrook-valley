@@ -17,6 +17,7 @@ const SHEETS = {
     build: { url: '/art/build.webp', size: 4, inset: INSET },
     creek: { url: '/art/creek.webp', size: 4, inset: INSET },
     field: { url: '/art/field.webp', size: 4, inset: INSET },
+    winter: { url: '/art/winter.webp', size: 2, inset: INSET },
     // These sprites fill most of their cells, so only a hairline is trimmed.
     neighbors: { url: '/art/neighbors.webp', size: 4, inset: 0.012 },
 } as const;
@@ -115,6 +116,7 @@ const NEIGHBOR_CELLS = [
     'wood_bundle',
 ] as const;
 
+const WINTER_CELLS = ['arctic_char', 'snow_koi', 'cod'] as const;
 const TIDE_CELLS = [
     'sea_bass',
     'red_snapper',
@@ -202,6 +204,7 @@ const CELLS: Record<Sheet, readonly string[]> = {
     build: BUILD_CELLS,
     creek: CREEK_CELLS,
     field: FIELD_CELLS,
+    winter: WINTER_CELLS,
     neighbors: NEIGHBOR_CELLS,
 };
 
@@ -224,6 +227,7 @@ export type Art =
     | `build:${BuildArt}`
     | `creek:${CreekArt}`
     | `field:${FieldArt}`
+    | `winter:${(typeof WINTER_CELLS)[number]}`
     | `neighbors:${NeighborArt}`;
 
 function cellStyle(sheet: Sheet, index: number): CSSProperties {
@@ -273,6 +277,7 @@ const ITEM_ART = new Map<string, Art>([
     ...TIDE_CELLS.map((name): [string, Art] => [name, `tide:${name}`]),
     ...PRODUCE_CELLS.map((name): [string, Art] => [name, `produce:${name}`]),
     ...CREEK_CELLS.map((name): [string, Art] => [name, `creek:${name}`]),
+    ...WINTER_CELLS.map((name): [string, Art] => [name, `winter:${name}`]),
     ...FIELD_CELLS.map((name): [string, Art] => [name, `field:${name}`]),
     ['lumber', 'household:lumber'],
     ['orchard_tart', 'neighbors:orchard_tart'],

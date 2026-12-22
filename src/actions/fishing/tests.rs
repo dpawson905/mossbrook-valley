@@ -81,7 +81,7 @@ fn every_level_adds_one_point_in_both_valley_habitats_and_keeps_all_species(app:
                 assert_eq!(Layout::Valley.terrain(true).fishing_habitat(tile, None), Some(habitat));
                 for fish in SPECIES.iter().filter(|s| s.habitat == habitat) {
                     let expected = if fish.kind.rare() {
-                        55 + rain + mouth + index
+                        55 + rain + index + if fish.kind == FishKind::SnowKoi { 0 } else { mouth }
                     } else {
                         82
                     };

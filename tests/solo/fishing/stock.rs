@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
+use laravel::time::Timestamp;
 
 fn stock(state: &Value) -> &[Value] {
     state["world"]["shoals"].as_array().unwrap()
@@ -22,7 +23,7 @@ fn tile(v: &Value) -> (i64, i64) {
     (v["x"].as_i64().unwrap(), v["z"].as_i64().unwrap())
 }
 
-fn verify_map(state: &Value) {
+fn verify_map(state: &Value, winter: bool) {
     let world = &state["world"];
     let deck: BTreeSet<_> = world["bridge"].as_array().unwrap().iter().map(tile).collect();
     let water: BTreeSet<_> = ["water", "side_water"]
@@ -52,6 +53,7 @@ fn verify_map(state: &Value) {
     let mut ids = BTreeSet::new();
     let mut kinds = BTreeSet::new();
     let mut koi = Vec::new();
+    let mut snow_koi = 0;
     let mut butterflies = BTreeSet::new();
     for fish in stock(state) {
         let id = fish["id"].as_u64().unwrap();
@@ -81,13 +83,21 @@ fn verify_map(state: &Value) {
                 assert!(butterflies.insert(coast));
                 (false, 8..=22)
             }
+            "arctic_char" => (true, 20..=58),
+            "snow_koi" => {
+                snow_koi += 1;
+                (true, 30..=84)
+            }
+            "cod" => (false, 34..=96),
             _ => panic!("unknown fish"),
         };
         assert!(range.contains(&fish["length_cm"].as_i64().unwrap()));
         assert_eq!(creek, coast == "creek");
         kinds.insert(kind);
     }
-    assert_eq!(kinds.len(), 7);
+    assert_eq!(kinds.len(), if winter { 10 } else { 7 });
+    assert_eq!(kinds.contains("cod") && kinds.contains("arctic_char"), winter);
+    assert_eq!(snow_koi, usize::from(winter));
     assert_eq!(butterflies.len(), 4);
     assert_eq!(koi.len(), 3);
     assert!(koi.iter().any(|&(x, _)| x < 4));
@@ -114,8 +124,13 @@ fn verify_map(state: &Value) {
 
 #[laravel::test]
 async fn both_layouts_cover_every_fishable_tile_including_tributaries_and_all_four_shores(app: Application) {
-    app::testing::sunny_start(&app);
-    for layout in ["classic", "valley"] {
+    for (date, layout) in [
+        ("2026-07-01T00:00:00Z", "classic"),
+        ("2026-07-01T00:00:00Z", "valley"),
+        ("2027-01-10T00:00:00Z", "classic"),
+        ("2027-01-10T00:00:00Z", "valley"),
+    ] {
+        app.travel_to(date.parse::<Timestamp>().unwrap());
         let player = app
             .post("/game/session")
             .header("X-Hearthstead-Layout", layout)
@@ -123,7 +138,7 @@ async fn both_layouts_cover_every_fishable_tile_including_tributaries_and_all_fo
             .await;
         player.assert_ok().assert_json_path("world.layout", layout);
         let state = player.json();
-        verify_map(&state);
+        verify_map(&state, date.starts_with("2027"));
         app.travel(5.minutes());
         let reloaded = app.get("/game/home").with_cookies_from(&player).await;
         reloaded
@@ -187,6 +202,39 @@ async fn targeted_fish_match_their_profiles_and_return_at_the_exact_real_time(ap
         assert_eq!(stock(&returned), stock(&before));
         assert_eq!(returned["fishing"], current_fishing(&landed["fishing"]));
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn winter_visitors_can_be_landed_sold_and_gone_by_spring(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-10T00:00:00Z".parse::<Timestamp>().unwrap());
+    for (kind, delay) in [("arctic_char", 720), ("cod", 720), ("snow_koi", 1440)] {
+        let (owner, before) = start(&app).await?;
+        let selected = find(&before["world"]["shoals"], "kind", kind);
+        let waiting = play(&app, &owner, CAST, aim(selected)).await;
+        let line = &waiting["fishing"]["cast"];
+        set_bites(line, true).await?;
+        app.travel_to(bite_time(line));
+        let landed = play(&app, &owner, REEL, json!({"id":line["id"]})).await;
+        assert_eq!(landed["fishing"]["latest_catch"]["length_cm"], selected["length_cm"]);
+        assert_eq!(goal(&landed, "angler"), 0);
+        assert_eq!(
+            swimmer(&landed, &selected["id"])["returns_at"],
+            landed["server_time"].as_i64().unwrap() + delay
+        );
+        let sale = json!({"rotation_id":landed["merchant"]["id"],"kind":kind,"quantity":1});
+        let sold = play(&app, &owner, "/game/merchant/sell", sale).await;
+        assert_eq!(amount(&sold, kind), 0);
+        assert_eq!(find(&sold["fishing"]["journal"], "kind", kind)["caught"], 1);
+    }
+    let (owner, _) = start(&app).await?;
+    app.travel_to("2027-03-01T00:00:00Z".parse::<Timestamp>().unwrap());
+    let spring = home(&app, &owner).await;
+    assert!(
+        ["arctic_char", "cod", "snow_koi"]
+            .iter()
+            .all(|kind| stock(&spring).iter().all(|s| s["kind"] != *kind))
+    );
     Ok(())
 }
 

@@ -7,7 +7,7 @@ import { openBag } from '../../state/actions';
 import { useGame, setState, type MarketTab } from '../../state/store';
 import { trade, type TradeSide } from '../../state/trade';
 import { formatGrowthTime, formatTime, formatWait } from '../../world/calendar';
-import { favorsOpen } from '../../world/progress';
+import { creekFish, favorsOpen } from '../../world/progress';
 import { stockOf } from '../../world/grid';
 import {
     betterMade,
@@ -346,7 +346,7 @@ function Trading({ snapshot, now }: { snapshot: Snapshot; now: number }) {
     const selling = wares(snapshot).length;
     const [newCustomer] = useState(() => !!snapshot.opening && !snapshot.opening.has_sold);
     const firstSale = newCustomer && snapshot.opening?.has_sold;
-    const creek = snapshot.fishing.journal.filter((f) => f.habitat !== 'ocean');
+    const creek = creekFish(snapshot);
     const pot = merchant.offers.find((o) => o.kind === 'decor_flowerpot')?.buy;
     const canBuyPot = snapshot.opening?.tutorial_complete && pot && snapshot.world.coins >= pot;
     const welcome =

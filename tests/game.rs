@@ -177,7 +177,7 @@ async fn a_legacy_guest_keeps_one_persistent_private_home(app: Application) -> l
             "recipes": {"*": ["kind", "name", {"ingredients": {"*": ["kind","quantity"]}}]},
             "fishing": ["rod", "server_time_ms", "cast", "latest_catch", "hint", "reward", {
                 "skill": ["level","catches","next_at","rare_bonus"],
-                "journal":{"*":["kind","name","habitat","caught","best_cm"]}
+                "journal":{"*":["kind","name","habitat","season","caught","best_cm"]}
             }],
             "treasure": ["day","changes_at","total","latest_find",{
                 "collection": {"*":["kind","name","count","first_found_at","last_found_at"]},

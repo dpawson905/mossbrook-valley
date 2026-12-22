@@ -25,6 +25,9 @@ const KINDS: FishKind[] = [
     'sea_bass',
     'red_snapper',
     'butterflyfish',
+    'arctic_char',
+    'snow_koi',
+    'cod',
 ];
 
 function buildShoals(stock: readonly Swimmer[]) {

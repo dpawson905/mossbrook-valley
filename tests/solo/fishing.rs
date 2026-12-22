@@ -39,9 +39,10 @@ async fn fishing_requires_open_water_and_one_private_line_with_free_cancellation
     assert!(before["fishing"]["cast"].is_null());
     assert!(before["fishing"]["latest_catch"].is_null());
     let journal = before["fishing"]["journal"].as_array().unwrap();
-    assert_eq!(journal.len(), 7);
-    assert_eq!(journal.iter().filter(|fish| fish["habitat"] == "creek").count(), 4);
-    assert_eq!(journal.iter().filter(|fish| fish["habitat"] == "ocean").count(), 3);
+    assert_eq!(journal.len(), 10);
+    assert_eq!(journal.iter().filter(|fish| fish["habitat"] == "creek").count(), 6);
+    assert_eq!(journal.iter().filter(|fish| fish["habitat"] == "ocean").count(), 4);
+    assert_eq!(journal.iter().filter(|fish| fish["season"] == "winter").count(), 3);
     for tile in [
         json!({"x":0,"z":0}),
         json!({"x":-1,"z":16}),
@@ -518,6 +519,8 @@ async fn all_four_discoveries_unlock_a_permanent_gazebo_and_smaller_fish_keep_th
         (FishKind::Bluegill, 24, 2),
         (FishKind::BrookTrout, 22, 2),
         (FishKind::Perch, 29, 3),
+        (FishKind::ArcticChar, 40, 3),
+        (FishKind::SnowKoi, 60, 3),
         (FishKind::GoldenKoi, 67, 4),
         (FishKind::GoldenKoi, 51, 4),
         (FishKind::SeaBass, 61, 4),
@@ -552,6 +555,6 @@ async fn all_four_discoveries_unlock_a_permanent_gazebo_and_smaller_fish_keep_th
     placed.assert_ok();
     let built = placed.json();
     assert_eq!(at(&built["objects"], 16, 0)["kind"], "riverside_gazebo");
-    app.assert_database_count("fishing_records", 5).await;
+    app.assert_database_count("fishing_records", 7).await;
     Ok(())
 }

@@ -76,13 +76,17 @@ export function visibleGoals(s: Snapshot): Goal[] {
         .slice(0, level === 1 ? 2 : 3);
 }
 
+/** The creek fish that live here all year, which are the ones the gazebo plan asks for. */
+export function creekFish(s: Snapshot) {
+    return s.fishing.journal.filter((f) => f.habitat !== 'ocean' && !f.season);
+}
+
 /** The next plan is tied to a place or activity the player has actually discovered. */
 export function discoveredPlan(s: Snapshot): PlanState | undefined {
     const id =
         s.glen.sites.some((site) => site.find) && !s.glen.stones.solved_at
             ? 'wind_chime_arbor'
-            : s.fishing.journal.some((f) => f.habitat !== 'ocean' && f.caught) &&
-                !s.world.unlocks.includes('riverside_gazebo')
+            : creekFish(s).some((f) => f.caught) && !s.world.unlocks.includes('riverside_gazebo')
               ? 'riverside_gazebo'
               : s.world.unlocks.at(-1);
     const plan = s.build_catalog.find((p) => p.id === id);
@@ -126,9 +130,9 @@ export function planState(plan: Blueprint, snapshot: Snapshot): PlanState {
                 requirement = `Ask at ${snapshot.merchant.name}'s stall`;
             }
         } else if (plan.unlock_source === 'angler') {
-            const creek = snapshot.fishing.journal.filter((f) => f.habitat !== 'ocean');
+            const creek = creekFish(snapshot);
             const found = creek.filter((entry) => entry.caught > 0).length;
-            requirement = `Discover every creek fish · ${found} of ${creek.length}`;
+            requirement = `Discover every year-round creek fish · ${found} of ${creek.length}`;
         } else {
             requirement = 'A secret the Glen keeps';
         }

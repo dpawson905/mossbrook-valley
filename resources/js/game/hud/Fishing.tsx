@@ -4,6 +4,7 @@ import { escapeNote, lineEscaped, lineOutcome, missHint, nibbleAge } from '../wo
 import { useServerNow } from './useServerNow';
 import { marketOpen, sellPrice } from '../world/market';
 import { Coins } from './Coins';
+import { creekFish } from '../world/progress';
 import { serverNow } from '../state/garden';
 import { togglePanel } from '../state/actions';
 import { castLine, goFishing, pullLine, reel, stopFishing } from '../state/angling';
@@ -224,7 +225,7 @@ export function FishingJournal({ snapshot }: { snapshot: Snapshot }) {
     const busy = useGame((s) => s.busy);
     const { outcome, escaped } = useFloat(cast);
     const held = useGame((s) => s.angling?.stage === 'holding');
-    const creek = journal.filter((entry) => entry.habitat !== 'ocean');
+    const creek = creekFish(snapshot);
     const caught = creek.filter((f) => f.caught).length;
     return (
         <Panel title="Fishing journal" art="creek:fish_journal">
@@ -309,7 +310,9 @@ export function FishingJournal({ snapshot }: { snapshot: Snapshot }) {
                                             <p className="text-[.8rem] font-semibold text-cocoa-soft">
                                                 {fish.caught
                                                     ? fish.caught + ' caught · Best ' + fish.best_cm + ' cm'
-                                                    : 'Yet to catch'}
+                                                    : fish.season
+                                                      ? 'Visits in winter'
+                                                      : 'Yet to catch'}
                                             </p>
                                         </div>
                                         {owned && owned.quantity > 0 && (

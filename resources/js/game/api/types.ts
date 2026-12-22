@@ -448,7 +448,10 @@ export type FishKind =
     | 'golden_koi'
     | 'sea_bass'
     | 'red_snapper'
-    | 'butterflyfish';
+    | 'butterflyfish'
+    | 'arctic_char'
+    | 'snow_koi'
+    | 'cod';
 
 /** The south beach is represented by its first water row. Other coasts use a dry edge tile. */
 export interface FishingSpot extends Tile {
@@ -497,7 +500,14 @@ export interface Fishing {
     skill?: FishingSkill;
     rod: boolean;
     cast: FishingCast | null;
-    journal: { kind: FishKind; name: string; habitat?: 'ocean' | 'creek'; caught: number; best_cm: number }[];
+    journal: {
+        kind: FishKind;
+        name: string;
+        habitat?: 'ocean' | 'creek';
+        season?: 'winter' | null;
+        caught: number;
+        best_cm: number;
+    }[];
     latest_catch: { kind: FishKind; length_cm: number; caught_at: number } | null;
     hint: string;
     reward: ObjectKind;

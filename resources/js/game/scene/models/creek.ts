@@ -2,7 +2,7 @@ import { Sculpt, type ModelGeometry, type Vec3 } from '../geometry/sculpt';
 
 export type FishSpecies = 'trout' | 'bluegill' | 'perch' | 'koi';
 
-type Appearance = FishSpecies | 'sea_bass' | 'red_snapper' | 'butterflyfish';
+type Appearance = FishSpecies | 'sea_bass' | 'red_snapper' | 'butterflyfish' | 'arctic_char' | 'snow_koi' | 'cod';
 interface FishShape {
     /** Half-length, half-height and half-width of the body, for a fish one unit long. */
     body: Vec3;
@@ -20,6 +20,9 @@ const SHAPES: Record<Appearance, FishShape> = {
     bluegill: { body: [0.31, 0.185, 0.062], back: 0x35566c, belly: 0xf29a3a, fin: 0x4d7388, tailSpread: 0.14 },
     perch: { body: [0.36, 0.115, 0.07], back: 0x8f962c, belly: 0xf6e9a4, fin: 0xe9782c, tailSpread: 0.13 },
     koi: { body: [0.37, 0.1, 0.086], back: 0xf6a01c, belly: 0xfff2d8, fin: 0xffe2a6, tailSpread: 0.17 },
+    arctic_char: { body: [0.37, 0.105, 0.07], back: 0x3d5a63, belly: 0xf0764a, fin: 0xe8613c, tailSpread: 0.13 },
+    snow_koi: { body: [0.37, 0.1, 0.086], back: 0xf4f8fb, belly: 0xffffff, fin: 0xcfe6f5, tailSpread: 0.17 },
+    cod: { body: [0.37, 0.12, 0.084], back: 0x7d7650, belly: 0xf1ead2, fin: 0x8f8660, tailSpread: 0.1 },
 };
 
 const BODY_X = 0.1;
@@ -73,6 +76,19 @@ function markings(m: Sculpt, species: Appearance, shape: FishShape): void {
         for (const x of [-0.16, -0.07, 0.02, 0.11, 0.2, 0.29]) {
             bar(m, shape, x, 0x37431f);
         }
+    } else if (species === 'arctic_char') {
+        for (let i = 0; i < 16; i++) {
+            patch(m, shape, m.range(-0.18, 0.32), m.range(-1.3, 1.3), [0.013, 0.006, 0.013], 0xf6d9c4);
+        }
+    } else if (species === 'cod') {
+        m.orb(1, 0xe9e2c4, { at: [0.08, 0.012, 0], scale: [0.31, 0.011, shape.body[2] * 1.04] });
+        for (let i = 0; i < 18; i++) {
+            patch(m, shape, m.range(-0.18, 0.3), m.range(-1.1, 1.1), [0.017, 0.006, 0.014], 0x57512f);
+        }
+    } else if (species === 'snow_koi') {
+        patch(m, shape, 0.27, 0.1, [0.07, 0.012, 0.045], 0x7fb4dc);
+        patch(m, shape, 0.05, -0.4, [0.085, 0.012, 0.05], 0xa9d2ee);
+        patch(m, shape, -0.12, 0.3, [0.075, 0.012, 0.045], 0x7fb4dc);
     } else {
         patch(m, shape, 0.27, 0.1, [0.075, 0.012, 0.05], 0xf2601a);
         patch(m, shape, 0.06, -0.35, [0.1, 0.012, 0.055], 0xfffaf0);
@@ -124,7 +140,7 @@ export function buildFish(species: Appearance): ModelGeometry {
         m.poly(
             [
                 [0.23, -height * 0.3, side * width * 0.8],
-                [0.1, -height * 0.55, side * (width + (species === 'koi' ? 0.15 : 0.1))],
+                [0.1, -height * 0.55, side * (width + (species.endsWith('koi') ? 0.15 : 0.1))],
                 [0.07, -height * 0.2, side * (width + 0.015)],
             ],
             shape.fin,

@@ -255,6 +255,9 @@ async fn merchant_offers_are_shared_persisted_and_stale_quotes_cannot_trade(app:
             "sea_bass",
             "red_snapper",
             "butterflyfish",
+            "arctic_char",
+            "snow_koi",
+            "cod",
         ] {
             assert!(price(snapshot, kind, "sell") > 0);
         }

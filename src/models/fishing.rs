@@ -85,4 +85,7 @@ pub enum FishKind {
     SeaBass,
     RedSnapper,
     Butterflyfish,
+    ArcticChar,
+    SnowKoi,
+    Cod,
 }

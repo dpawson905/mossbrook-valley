@@ -66,7 +66,7 @@ impl VisitSnapshot {
         message: Option<String>,
     ) -> laravel::Result<Self> {
         let plot = Plot::shared(&home).await?;
-        let terrain = WorldMap::load(&home, &plot, time.precise).await?;
+        let terrain = WorldMap::load(&home, &plot, &time).await?;
         let Plot {
             objects,
             crops,

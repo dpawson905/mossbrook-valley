@@ -31,6 +31,7 @@ pub struct Species {
     pub sell: i32,
     min_cm: i16,
     max_cm: i16,
+    season: Option<&'static str>,
 }
 
 pub const SPECIES: &[Species] = &[
@@ -42,6 +43,7 @@ pub const SPECIES: &[Species] = &[
         sell: 5,
         min_cm: 16,
         max_cm: 48,
+        season: None,
     },
     Species {
         kind: FishKind::Bluegill,
@@ -51,6 +53,7 @@ pub const SPECIES: &[Species] = &[
         sell: 4,
         min_cm: 10,
         max_cm: 31,
+        season: None,
     },
     Species {
         kind: FishKind::Perch,
@@ -60,6 +63,7 @@ pub const SPECIES: &[Species] = &[
         sell: 8,
         min_cm: 14,
         max_cm: 42,
+        season: None,
     },
     Species {
         kind: FishKind::GoldenKoi,
@@ -69,6 +73,7 @@ pub const SPECIES: &[Species] = &[
         sell: 36,
         min_cm: 32,
         max_cm: 88,
+        season: None,
     },
     Species {
         kind: FishKind::SeaBass,
@@ -78,6 +83,7 @@ pub const SPECIES: &[Species] = &[
         sell: 6,
         min_cm: 29,
         max_cm: 82,
+        season: None,
     },
     Species {
         kind: FishKind::RedSnapper,
@@ -87,6 +93,7 @@ pub const SPECIES: &[Species] = &[
         sell: 12,
         min_cm: 25,
         max_cm: 78,
+        season: None,
     },
     Species {
         kind: FishKind::Butterflyfish,
@@ -96,12 +103,43 @@ pub const SPECIES: &[Species] = &[
         sell: 32,
         min_cm: 8,
         max_cm: 22,
+        season: None,
+    },
+    Species {
+        kind: FishKind::ArcticChar,
+        habitat: Habitat::Creek,
+        item: "arctic_char",
+        name: "Arctic char",
+        sell: 10,
+        min_cm: 20,
+        max_cm: 58,
+        season: Some("winter"),
+    },
+    Species {
+        kind: FishKind::SnowKoi,
+        habitat: Habitat::Creek,
+        item: "snow_koi",
+        name: "Snow koi",
+        sell: 44,
+        min_cm: 30,
+        max_cm: 84,
+        season: Some("winter"),
+    },
+    Species {
+        kind: FishKind::Cod,
+        habitat: Habitat::Ocean,
+        item: "cod",
+        name: "Cod",
+        sell: 9,
+        min_cm: 34,
+        max_cm: 96,
+        season: Some("winter"),
     },
 ];
 
 impl FishKind {
     fn rare(self) -> bool {
-        matches!(self, Self::GoldenKoi | Self::Butterflyfish)
+        matches!(self, Self::GoldenKoi | Self::SnowKoi | Self::Butterflyfish)
     }
 
     fn species(self) -> &'static Species {
@@ -271,6 +309,7 @@ struct JournalEntry {
     kind: FishKind,
     name: &'static str,
     habitat: Habitat,
+    season: Option<&'static str>,
     caught: i32,
     best_cm: i16,
 }
@@ -309,6 +348,7 @@ impl Fishing {
                     kind: fish.kind,
                     name: fish.name,
                     habitat: fish.habitat,
+                    season: fish.season,
                     caught: record.map_or(0, |row| row.caught),
                     best_cm: record.map_or(0, |row| row.best_cm),
                 }
@@ -324,7 +364,7 @@ impl Fishing {
             skill: Skill::new(records.iter().map(|row| i64::from(row.caught)).sum()),
             journal,
             latest_catch,
-            hint: "Cast quietly near a fish and keep your shadow off the water. Look for golden koi at the river mouths and pond, and butterflyfish along the coast. Rain and skill make both more likely to bite. Reel as soon as the float dips!",
+            hint: "Cast quietly near a fish and keep your shadow off the water. Look for golden koi at the river mouths and pond, and butterflyfish along the coast. In winter, Arctic char and a snow koi swim in the creek and cod come close to shore. Rain and skill make both more likely to bite. Reel as soon as the float dips!",
             reward: ObjectKind::RiversideGazebo,
         })
     }
@@ -385,7 +425,7 @@ pub async fn cast(
         if terrain.is_side_water(tile) && plot.occupied(tile).is_some() {
             invalid!(position => "Something is in the way. Choose a clear spot on the water.");
         }
-        let mut map = WorldMap::load(&home, &plot, time.precise).await?;
+        let mut map = WorldMap::load(&home, &plot, &time).await?;
         let fish = shoals::reserve(&mut map.shoals, tile, shore, habitat, swimmer_id)?;
         let bites = if let Some(fish) = fish {
             let catches: Option<i64> = FishingRecord::query()
@@ -516,10 +556,11 @@ async fn keep(home: &mut Homestead, cast: &FishingCast, now: Timestamp) -> larav
     }
     goals::reach(home, "first_catch", 1).await?;
     let mut message = format!("Caught a {} measuring {length} cm.", fish.name);
-    if fish.habitat == Habitat::Creek && !home.unlocks.contains(&ObjectKind::RiversideGazebo) {
+    let year_round = |fish: &Species| fish.habitat == Habitat::Creek && fish.season.is_none();
+    if year_round(fish) && !home.unlocks.contains(&ObjectKind::RiversideGazebo) {
         let creek: Vec<_> = SPECIES
             .iter()
-            .filter(|fish| fish.habitat == Habitat::Creek)
+            .filter(|fish| year_round(fish))
             .map(|fish| fish.kind)
             .collect();
         let discoveries = FishingRecord::query()

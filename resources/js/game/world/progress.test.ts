@@ -128,7 +128,7 @@ describe('where a plan stands', () => {
 
     it('describes plans earned by discovery without giving the secret away', () => {
         expect(planState(blueprint('riverside_gazebo'), snapshot).requirement).toBe(
-            'Discover every creek fish · 0 of 4',
+            'Discover every year-round creek fish · 0 of 4',
         );
         expect(planState(blueprint('wind_chime_arbor'), snapshot).requirement).toBe('A secret the Glen keeps');
     });
