@@ -52,6 +52,7 @@ struct Landscape {
     cabin_level: i16,
     weather: &'static str,
     season: &'static str,
+    festival: Option<&'static str>,
     weather_changes_at: i64,
     #[serde(flatten)]
     terrain: WorldMap,
@@ -126,6 +127,7 @@ impl VisitSnapshot {
                 cabin_level: home.cabin_level,
                 weather,
                 season: time.season(),
+                festival: time.festival(),
                 weather_changes_at,
             },
             objects,

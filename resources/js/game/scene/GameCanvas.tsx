@@ -32,6 +32,7 @@ import { Hearts } from './Hearts';
 import { Henhouse } from './Henhouse';
 import { Homestead, objectPlacement } from './Homestead';
 import { Landing } from './Landing';
+import { Lanterns } from './Lanterns';
 import { Island } from './Island';
 import { Markers } from './Markers';
 import { Merchant } from './Merchant';
@@ -104,6 +105,9 @@ export default function GameCanvas({ snapshot: home, skyRef }: GameCanvasProps) 
                         winter={snapshot.world.season === 'winter'}
                     />
                     {!glen && terrain.valley && <Landing />}
+                    {!glen && terrain.valley && snapshot.world.festival === 'lantern' && (
+                        <Lanterns world={snapshot.world} terrain={terrain} />
+                    )}
                     <Creek
                         terrain={terrain}
                         raining={snapshot.world.weather === 'rain'}

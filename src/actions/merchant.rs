@@ -44,7 +44,7 @@ pub(super) fn require_open(now: Timestamp) -> laravel::Result<()> {
 pub async fn current(time: &Clock) -> laravel::Result<MerchantRotation> {
     let period = time.now.as_second().div_euclid(PERIOD);
     let starts_at = Timestamp::from_second(period * PERIOD).expect("valid market opening");
-    let offers = stock(time.season(), period);
+    let offers = stock(time.season(), time.festival(), period);
     let mut rotation = MerchantRotation::first_or_create(
         MerchantRotation::starts_at.eq(starts_at),
         create!(MerchantRotation {
@@ -65,7 +65,7 @@ pub async fn current(time: &Clock) -> laravel::Result<MerchantRotation> {
     Ok(rotation)
 }
 
-fn stock(season: &str, period: i64) -> Vec<Offer> {
+fn stock(season: &str, festival: Option<&str>, period: i64) -> Vec<Offer> {
     use CropKind::*;
     let mut offers = Vec::new();
     let mut add = |kind: &str, name: &str, category: &str, buy, sell, unlock, featured| {
@@ -177,6 +177,17 @@ fn stock(season: &str, period: i64) -> Vec<Offer> {
         _ => ("Winter wreath", ObjectKind::WinterWreath),
     };
     add("seasonal", name, "blueprint", Some(55), None, Some(decor), true);
+    if festival.is_some() {
+        add(
+            "festival",
+            "Paper lanterns",
+            "blueprint",
+            Some(40),
+            None,
+            Some(ObjectKind::PaperLanterns),
+            true,
+        );
+    }
     for (kind, price) in [
         (ObjectKind::Flowerpot, 12),
         (ObjectKind::Lantern, 18),

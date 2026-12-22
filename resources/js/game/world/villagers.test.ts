@@ -185,4 +185,15 @@ describe('Meeting people on foot', () => {
         expect(first).toContain(n.memory);
         expect(smallTalk(n, clear, 18, 1)[0]).not.toBe(first[0]);
     });
+    it('talks about the lanterns only while the festival is on, by day and by night', () => {
+        const usual = { ...s, world: { ...s.world, festival: null } };
+        const festival = { ...s, world: { ...s.world, festival: 'lantern' as const } };
+        for (const person of s.neighbors) {
+            const fresh = (hour: number) =>
+                smallTalk(person, festival, hour).filter((line) => !smallTalk(person, usual, hour).includes(line));
+            expect(fresh(11), person.id).toHaveLength(1);
+            expect(fresh(20), person.id).toHaveLength(1);
+            expect(fresh(20)).not.toEqual(fresh(11));
+        }
+    });
 });

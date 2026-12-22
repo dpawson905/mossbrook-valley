@@ -133,6 +133,7 @@ async fn friends_see_the_plot_and_pet_each_species_without_seeing_private_produc
         "depth",
         "cabin_level",
         "season",
+        "festival",
         "weather",
         "weather_changes_at",
         "water",

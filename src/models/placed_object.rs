@@ -81,6 +81,7 @@ pub enum ObjectKind {
     SummerParasol,
     AutumnMaple,
     WinterWreath,
+    PaperLanterns,
     AppleTree,
     Fir,
     Broadleaf,

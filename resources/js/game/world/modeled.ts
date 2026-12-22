@@ -29,6 +29,7 @@ export const MODELED_KINDS: ReadonlySet<ObjectKind> = new Set<ObjectKind>([
     'summer_parasol',
     'autumn_maple',
     'winter_wreath',
+    'paper_lanterns',
     'riverside_gazebo',
     'wind_chime_arbor',
     'apple_tree',

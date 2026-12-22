@@ -346,6 +346,7 @@ struct World {
     home: Homestead,
     weather: &'static str,
     season: &'static str,
+    festival: Option<&'static str>,
     weather_changes_at: i64,
     #[serde(flatten)]
     terrain: WorldMap,
@@ -362,6 +363,7 @@ impl World {
             weather,
             weather_changes_at,
             season: time.season(),
+            festival: time.festival(),
         }
     }
 }

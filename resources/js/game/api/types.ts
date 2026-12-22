@@ -50,6 +50,7 @@ export type BuildableKind =
     | 'summer_parasol'
     | 'autumn_maple'
     | 'winter_wreath'
+    | 'paper_lanterns'
     | 'riverside_gazebo'
     | 'wind_chime_arbor'
     | 'fir'
@@ -333,6 +334,7 @@ export interface World extends Partial<Rates> {
     goals: Goal[];
     weather: Weather;
     season: Season;
+    festival?: 'lantern' | null;
     /** Unix seconds. */
     weather_changes_at: number;
     owner_spawn: Tile;

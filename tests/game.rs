@@ -132,7 +132,7 @@ async fn a_legacy_guest_keeps_one_persistent_private_home(app: Application) -> l
             }],
             "world": [
                 "layout", "slot", "construction_rate", "crop_rate", "animal_rate", "shoals",
-                "code", "name", "width", "depth", "island", "ocean_z", "privacy", "coins", "cabin_level", "unlocks", "weather", "weather_changes_at", "season",
+                "code", "name", "width", "depth", "island", "ocean_z", "privacy", "coins", "cabin_level", "unlocks", "weather", "weather_changes_at", "season", "festival",
                 {
                     "goals": { "*": ["key", "label", "progress", "target"] },
                     "owner_spawn": ["x", "z"],

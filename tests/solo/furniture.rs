@@ -31,6 +31,7 @@ async fn only_portable_plans_make_named_stock_and_each_piece_dismantles_for_its_
         "summer_parasol",
         "autumn_maple",
         "winter_wreath",
+        "paper_lanterns",
         "wind_chime_arbor",
         "hammock",
         "picnic_table",
@@ -61,6 +62,7 @@ async fn only_portable_plans_make_named_stock_and_each_piece_dismantles_for_its_
         ObjectKind::SummerParasol,
         ObjectKind::AutumnMaple,
         ObjectKind::WinterWreath,
+        ObjectKind::PaperLanterns,
         ObjectKind::WindChimeArbor,
     ];
     update!(farm { unlocks }).await?;

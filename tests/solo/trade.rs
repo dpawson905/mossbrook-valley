@@ -398,6 +398,45 @@ async fn blueprint_and_seasonal_decor_are_permanent_build_recipes(app: Applicati
 }
 
 #[laravel::test]
+async fn paper_lanterns_are_sold_only_during_the_festival_and_kept_for_good(app: Application) -> laravel::Result<()> {
+    app.travel_to("2026-12-19T00:00:00Z".parse::<Timestamp>().unwrap());
+    let (owner, before) = start(&app).await?;
+    let offered = |state: &Value| {
+        state["merchant"]["offers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|offer| offer["kind"] == "festival")
+    };
+    assert_eq!(before["world"]["festival"], Value::Null);
+    assert!(!offered(&before));
+
+    app.travel_to("2026-12-20T00:00:00Z".parse::<Timestamp>().unwrap());
+    let open = home(&app, &owner).await;
+    assert_eq!(open["world"]["festival"], "lantern");
+    let bought = play(&app, &owner, BUY, trade(&open, "festival", 1)).await;
+    assert_eq!(bought["world"]["unlocks"], json!(["paper_lanterns"]));
+    assert_eq!(
+        bought["world"]["coins"],
+        open["world"]["coins"].as_i64().unwrap() - price(&open, "festival", "buy")
+    );
+
+    app.travel_to("2027-01-04T00:00:00Z".parse::<Timestamp>().unwrap());
+    let after = home(&app, &owner).await;
+    assert_eq!(after["world"]["festival"], Value::Null);
+    assert!(!offered(&after));
+    post(
+        &app,
+        &owner,
+        "/game/place",
+        json!({"kind":"paper_lanterns","x":0,"z":0,"rotation":0}),
+    )
+    .await
+    .assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
 async fn selling_a_selected_stack_leaves_any_later_additions_in_the_bag(app: Application) -> laravel::Result<()> {
     app::testing::sunny_start(&app);
     let (owner, initial) = start(&app).await?;

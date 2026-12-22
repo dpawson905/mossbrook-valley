@@ -13,6 +13,7 @@ import { buildCreekRock } from './creekRock';
 import { buildCrop, type CropStage } from './crops';
 import {
     buildAutumnMaple,
+    buildPaperLanterns,
     buildRiversideGazebo,
     buildSpringBlossom,
     buildSummerParasol,
@@ -89,6 +90,7 @@ const BUILDERS: Partial<Record<ObjectKind, () => ModelGeometry>> = {
     summer_parasol: buildSummerParasol,
     autumn_maple: buildAutumnMaple,
     winter_wreath: buildWinterWreath,
+    paper_lanterns: buildPaperLanterns,
     riverside_gazebo: () => roofed(buildRiversideGazebo()),
     wind_chime_arbor: buildWindChimeArbor,
     fallen_timber: buildFallenTimber,
@@ -223,6 +225,7 @@ export const OBJECT_HEIGHT: Record<ObjectKind, number> = {
     summer_parasol: 2,
     autumn_maple: 1.55,
     winter_wreath: 1.2,
+    paper_lanterns: 1.75,
     riverside_gazebo: 3.2,
     wind_chime_arbor: 2.1,
     soil: 0.14,

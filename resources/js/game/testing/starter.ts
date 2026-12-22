@@ -47,6 +47,7 @@ const UNLOCKS: Partial<Record<BuildableKind, Blueprint['unlock_source']>> = {
     summer_parasol: 'merchant',
     autumn_maple: 'merchant',
     winter_wreath: 'merchant',
+    paper_lanterns: 'merchant',
     riverside_gazebo: 'angler',
     wind_chime_arbor: 'glen',
 };
@@ -87,6 +88,7 @@ export const BUILD_CATALOG: Blueprint[] = [
     plan('summer_parasol', 'Summer parasol', 1, 1, [3, 0, 4, 5]),
     plan('autumn_maple', 'Autumn maple', 1, 1, [4, 0, 2, 5]),
     plan('winter_wreath', 'Winter wreath', 1, 1, [2, 0, 4, 5]),
+    plan('paper_lanterns', 'Paper lanterns', 2, 1, [4, 0, 6, 8]),
     plan('riverside_gazebo', 'Riverside gazebo', 3, 3, [28, 12, 10, 45]),
     plan('wind_chime_arbor', 'Brass wind chime arbor', 2, 1, [12, 4, 6, 20]),
     plan('fir', 'Fir tree', 1, 1, [6, 0, 2, 0]),

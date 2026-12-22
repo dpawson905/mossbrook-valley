@@ -116,7 +116,7 @@ const NEIGHBOR_CELLS = [
     'wood_bundle',
 ] as const;
 
-const WINTER_CELLS = ['arctic_char', 'snow_koi', 'cod'] as const;
+const WINTER_CELLS = ['arctic_char', 'snow_koi', 'cod', 'paper_lanterns'] as const;
 const TIDE_CELLS = [
     'sea_bass',
     'red_snapper',
@@ -311,6 +311,7 @@ const OBJECT_ART: Partial<Record<ObjectKind, Art>> = {
     summer_parasol: 'creek:parasol',
     autumn_maple: 'creek:maple_leaf',
     winter_wreath: 'creek:wreath',
+    paper_lanterns: 'winter:paper_lanterns',
     fir: 'neighbors:fir',
     broadleaf: 'neighbors:oak',
     shrub: 'neighbors:flower_bush',

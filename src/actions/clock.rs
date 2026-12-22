@@ -11,6 +11,7 @@ pub struct Clock {
     // Float timing and shared swimmer availability must use the same subsecond instant.
     pub(super) precise: Timestamp,
     pub month: i8,
+    day: i8,
 }
 
 impl Clock {
@@ -20,6 +21,7 @@ impl Clock {
             now: Timestamp::from_second(time.timestamp().as_second()).expect("valid server timestamp"),
             precise: time.timestamp(),
             month: time.month(),
+            day: time.day(),
         }
     }
 
@@ -60,6 +62,10 @@ impl Clock {
             9..=11 => "autumn",
             _ => "winter",
         }
+    }
+
+    pub fn festival(&self) -> Option<&'static str> {
+        matches!((self.month, self.day), (12, 20..) | (1, ..=3)).then_some("lantern")
     }
 }
 
@@ -228,6 +234,21 @@ mod tests {
                 (sun, clouds, rain, snow),
                 if winter { (36, 18, 12, 6) } else { (36, 24, 12, 0) }
             );
+        }
+    }
+
+    #[laravel::test(app = crate::testing::create)]
+    fn lanterns_hang_from_the_solstice_into_the_new_year(app: Application) {
+        for (time, festival) in [
+            ("2026-12-19T23:59:59Z", None),
+            ("2026-12-20T00:00:00Z", Some("lantern")),
+            ("2026-12-31T23:59:59Z", Some("lantern")),
+            ("2027-01-03T23:59:59Z", Some("lantern")),
+            ("2027-01-04T00:00:00Z", None),
+            ("2027-07-01T00:00:00Z", None),
+        ] {
+            app.travel_to(time.parse::<Timestamp>().unwrap());
+            assert_eq!(Clock::read().festival(), festival, "{time}");
         }
     }
 

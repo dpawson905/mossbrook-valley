@@ -30,6 +30,7 @@ import { breeze, leafFocus, sceneMaterials, sceneTime } from './materials';
 import { snowfall } from './snow';
 import { prefersReducedMotion } from './creek/materials';
 import { cabinAnchors } from './models/cabin';
+import { PAPER_LANTERNS_LIGHT } from './models/decor';
 import { CAMPFIRE_LIGHT, LANTERN_LIGHT } from './models/structures';
 
 /** A fixed pool keeps the light count, and so every compiled shader, constant. */
@@ -71,6 +72,8 @@ export function lightSources(snapshot: Snapshot, terrain: Terrain): LightSource[
             sources.push({ ...anchored(placement, CAMPFIRE_LIGHT), strength: 1, flicker: 1 });
         } else if (object.kind === 'lantern' && object.lit) {
             sources.push({ ...anchored(placement, LANTERN_LIGHT), strength: 0.6, flicker: 0.25 });
+        } else if (object.kind === 'paper_lanterns') {
+            sources.push({ ...anchored(placement, PAPER_LANTERNS_LIGHT), strength: 0.45, flicker: 0.12 });
         } else if (object.kind === 'cabin') {
             for (const light of cabinAnchors(cabinLevel(snapshot, object)).lights) {
                 sources.push({ ...anchored(placement, light), strength: 0.55, flicker: 0.2 });
@@ -86,6 +89,9 @@ export function lightSources(snapshot: Snapshot, terrain: Terrain): LightSource[
     if (terrain.valley) {
         for (const side of [-1, 1])
             sources.push({ x: PIER.x + side * 0.656, y: 1.6, z: PIER.z + 2.26, strength: 0.32, flicker: 0.22 });
+        if (snapshot.world.festival === 'lantern') {
+            sources.push({ x: PIER.x, y: 1.7, z: PIER.z + 5.4, strength: 0.6, flicker: 0.12 });
+        }
     }
     return sources;
 }

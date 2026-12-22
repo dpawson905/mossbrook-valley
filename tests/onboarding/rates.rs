@@ -295,7 +295,7 @@ async fn mixed_slots_advance_from_the_same_shower_without_leaking_a_crop_or_chan
     for key in ["server_time", "merchant", "animal_catalog"] {
         assert_eq!(chosen[key], normal[key]);
     }
-    for key in ["weather", "season", "weather_changes_at"] {
+    for key in ["weather", "season", "festival", "weather_changes_at"] {
         assert_eq!(chosen["world"][key], normal["world"][key]);
     }
     check_catalog(&normal["crop_catalog"], 1);

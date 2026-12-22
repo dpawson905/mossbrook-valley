@@ -1,4 +1,5 @@
 import { Sculpt, type ModelGeometry, type Vec3 } from '../geometry/sculpt';
+import { strungLanterns } from './lanterns';
 import { lanternBody, pick, TONE } from './parts';
 
 /**
@@ -177,6 +178,21 @@ export function buildAutumnMaple(): ModelGeometry {
             rot: [0, angle, 0],
         });
     }
+    return m.build();
+}
+
+/** Where the row of paper lanterns glows from, in the object's own space. */
+export const PAPER_LANTERNS_LIGHT: Vec3 = [0, 1.2, 0.05];
+
+export function buildPaperLanterns(): ModelGeometry {
+    const m = new Sculpt(86);
+    for (const side of [-1, 1]) {
+        m.cyl(0.1, 0.13, 0.07, TONE.stone[2], { at: [side * 0.86, 0.035, 0], sides: 9 });
+        m.cyl(0.03, 0.04, 1.62, TONE.timber, { at: [side * 0.86, 0.84, 0], sides: 8, vary: 0.04 });
+        m.orb(0.055, TONE.brass, { at: [side * 0.86, 1.68, 0] });
+        m.torus(0.045, 0.014, TONE.rope, { at: [side * 0.86, 1.56, 0], rot: [Math.PI / 2, 0, 0], sides: 9 });
+    }
+    strungLanterns(m, [-0.86, 1.56, 0], [0.86, 1.56, 0], { count: 5, drop: 0.16, size: 0.135 });
     return m.build();
 }
 

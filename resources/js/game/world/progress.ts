@@ -1,5 +1,5 @@
 import { mine } from './community';
-import type { Blueprint, Goal, GoalKey, MerchantOffer, Season, Snapshot } from '../api/types';
+import type { Blueprint, Goal, GoalKey, MerchantOffer, Snapshot } from '../api/types';
 
 export function goalDone(goal: Goal): boolean {
     return goal.progress >= goal.target;
@@ -93,11 +93,13 @@ export function discoveredPlan(s: Snapshot): PlanState | undefined {
     return plan && planState(plan, s);
 }
 
-const SEASONAL: Partial<Record<Blueprint['id'], Season>> = {
-    spring_blossom: 'spring',
-    summer_parasol: 'summer',
-    autumn_maple: 'autumn',
-    winter_wreath: 'winter',
+/** When the merchant brings each seasonal plan. */
+const SEASONAL: Partial<Record<Blueprint['id'], string>> = {
+    spring_blossom: 'in spring',
+    summer_parasol: 'in summer',
+    autumn_maple: 'in autumn',
+    winter_wreath: 'in winter',
+    paper_lanterns: 'for the lantern festival in late December',
 };
 
 export interface PlanState {
@@ -125,7 +127,7 @@ export function planState(plan: Blueprint, snapshot: Snapshot): PlanState {
             if (offer) {
                 requirement = `${snapshot.merchant.name} sells the plan for ${offer.buy} coins`;
             } else if (season) {
-                requirement = `${snapshot.merchant.name} brings it in ${season}`;
+                requirement = `${snapshot.merchant.name} brings it ${season}`;
             } else {
                 requirement = `Ask at ${snapshot.merchant.name}'s stall`;
             }

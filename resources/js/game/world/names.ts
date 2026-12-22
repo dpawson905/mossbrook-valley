@@ -55,6 +55,7 @@ export const OBJECT_NAMES: Record<ObjectKind, string> = {
     summer_parasol: 'Summer parasol',
     autumn_maple: 'Autumn maple',
     winter_wreath: 'Winter wreath',
+    paper_lanterns: 'Paper lanterns',
     riverside_gazebo: 'Riverside gazebo',
     wind_chime_arbor: 'Brass wind chime arbor',
     soil: 'Tilled soil',

@@ -89,8 +89,8 @@ describe('the starter homestead from the server', () => {
         expect(protectedReason(objectAt(starter, 9, 4), starter)).toBeNull();
     });
 
-    it('offers all twenty-two plans, each with a valid place to stand on the starter plot', () => {
-        expect(BUILD_CATALOG).toHaveLength(22);
+    it('offers all twenty-three plans, each with a valid place to stand on the starter plot', () => {
+        expect(BUILD_CATALOG).toHaveLength(23);
         expect(BUILD_CATALOG.map((plan) => plan.id)).toContain('berry_bush');
         const occupancy = buildOccupancy(starter);
         for (const plan of BUILD_CATALOG) {
@@ -108,6 +108,7 @@ describe('the starter homestead from the server', () => {
             'summer_parasol',
             'autumn_maple',
             'winter_wreath',
+            'paper_lanterns',
             'riverside_gazebo',
             'wind_chime_arbor',
         ]);

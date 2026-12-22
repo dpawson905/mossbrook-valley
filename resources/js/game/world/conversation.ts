@@ -39,6 +39,25 @@ const stories: Record<NeighborId, readonly string[]> = {
     ],
 };
 
+const festive: Record<NeighborId, readonly [day: string, evening: string]> = {
+    bea: [
+        'Lantern week! I’ve got honey buns cooling for tonight. Come down to the pier once it’s dark.',
+        'Every lantern on the pier looks good enough to eat. I’ve checked. They’re paper.',
+    ],
+    finch: [
+        'We hang the lanterns when the nights are longest. By the time they come down, the light’s on its way back.',
+        'Watch the little ones on the creek. You can see the current by candlelight.',
+    ],
+    rowan: [
+        'I’ve got the pattern for paper lanterns this week. String some up at your place and the whole shore will see.',
+        'Forty lanterns and only one burnt thumb. That’s my best year yet.',
+    ],
+    kit: [
+        'I helped tie the lanterns along the pier this morning. The one on the end is a little crooked. That’s mine.',
+        'Pick a lantern on the water and make a wish. I won’t ask what it was.',
+    ],
+};
+
 export function smallTalk(person: Neighbor, s: Snapshot, hour: number, visit = 0): string[] {
     const dusk = hour >= 17 && hour < 21,
         late = hour >= 21 || hour < 5;
@@ -85,6 +104,9 @@ export function smallTalk(person: Neighbor, s: Snapshot, hour: number, visit = 0
         0,
         seasonal[person.id],
     );
+    if (s.world.festival === 'lantern') {
+        lines.unshift(festive[person.id][dusk || late ? 1 : 0]);
+    }
     if (s.world.layout === 'valley' && s.opening?.tutorial_complete) {
         if (person.id === 'bea' && favorsOpen(s) && !person.favor.fulfilled) {
             lines.unshift(

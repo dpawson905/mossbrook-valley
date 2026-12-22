@@ -698,7 +698,7 @@ async fn instant_standard_plans_can_be_built_then_refunded_at_their_advertised_p
     let timber = json!({"id":object_at(&owner.json(), 4, 10)["id"]});
     post(&app, &owner, "/game/gather", timber).await.assert_ok();
     let upgraded = post(&app, &owner, "/game/cabin/upgrade", json!({"level":2})).await;
-    upgraded.assert_ok().assert_json_count_at("build_catalog", 27);
+    upgraded.assert_ok().assert_json_count_at("build_catalog", 28);
     let start = upgraded.json();
     for kind in [
         "path",
