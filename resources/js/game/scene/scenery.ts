@@ -81,10 +81,21 @@ export interface GroundCover {
     pebbles: Placement[];
     reeds: Placement[];
     mushrooms: Placement[];
+    /** Leaves in autumn and petals in spring, beneath the broadleaf that dropped them. */
+    litter: (Placement & { variant: number; blossoms: boolean })[];
 }
 
 function surfaceHeight(terrain: Terrain, x: number, z: number): number {
     return terrain.groundHeight(x, z);
+}
+
+export function broadleafVariant({ x, z }: { x: number; z: number }): number {
+    return Math.floor(hash(x, z, 17) * 4);
+}
+
+/** About two broadleaves in five flower in spring, so blossom stands out against the fresh green. */
+export function blossoms({ x, z }: { x: number; z: number }): boolean {
+    return hash(x, z, 171) < 0.4;
 }
 
 function meadowCleared(occupancy: Occupancy, x: number, z: number): boolean {
@@ -113,7 +124,7 @@ export function groundCover(
     objects: readonly PlacedObject[],
     ring: ReadonlyMap<string, readonly Placement[]> = decorRing(terrain),
 ): GroundCover {
-    const cover: GroundCover = { grass: [], flowers: [], pebbles: [], reeds: [], mushrooms: [] };
+    const cover: GroundCover = { grass: [], flowers: [], pebbles: [], reeds: [], mushrooms: [], litter: [] };
     const trees: Placement[] = objects
         .filter((object) => TREES.has(object.kind))
         .map((object) => ({ x: object.x + 0.5, y: 0, z: object.z + 0.5 }));
@@ -253,6 +264,24 @@ export function groundCover(
             continue;
         }
         if (isPalm(object, terrain)) continue;
+        if (object.kind === 'broadleaf') {
+            for (let i = 0; i < 16; i++) {
+                const angle = hash(object.x, object.z, 140 + i) * Math.PI * 2;
+                const reach = 0.45 + Math.sqrt(hash(object.x, object.z, 180 + i)) * 1.35;
+                const x = object.x + 0.5 + Math.cos(angle) * reach;
+                const z = object.z + 0.5 + Math.sin(angle) * reach;
+                if (terrain.creekDistance(x, z) < 1.2 || meadowCleared(occupancy, x, z)) continue;
+                cover.litter.push({
+                    x,
+                    y: surfaceHeight(terrain, x, z),
+                    z,
+                    turn: angle * 3,
+                    scale: 0.8 + hash(object.x, object.z, 200 + i) * 0.6,
+                    variant: broadleafVariant(object),
+                    blossoms: blossoms(object),
+                });
+            }
+        }
         const count = Math.floor(hash(object.x, object.z, 97) * 3);
         for (let i = 0; i < count; i++) {
             const angle = hash(object.x, object.z, 98 + i) * Math.PI * 2;

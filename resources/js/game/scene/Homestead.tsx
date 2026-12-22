@@ -25,6 +25,7 @@ import {
     forestModel,
     fernModel,
     frostedTree,
+    turnedTree,
     palmModel,
     hibiscusModel,
     shellModel,
@@ -39,7 +40,9 @@ import {
 } from './models/library';
 import { TREE_PHASES, treePhase, type TreePhase } from './models/orchard';
 import { isPalm } from '../world/landscape';
-import { decorRing, groundCover, islandDetails } from './scenery';
+import { ValleyLife } from './GlenLife';
+import { AUTUMN, BLOSSOM } from './models/seasons';
+import { blossoms, decorRing, groundCover, islandDetails } from './scenery';
 
 /** Kinds that grow rather than get built: each instance gets its own turn, size and shade. */
 const ORGANIC: ReadonlySet<ObjectKind> = new Set<ObjectKind>([
@@ -125,6 +128,8 @@ function modelFor(key: string, cabinLevel: number, valley: boolean) {
     const [kind, variant] = key.split(':');
     if (kind === 'frozenFir' || kind === 'frozenCrown')
         return frostedTree(kind === 'frozenFir', Number(variant), valley);
+    if (kind === 'springCrown') return turnedTree('spring', Number(variant), valley);
+    if (kind === 'autumnCrown') return turnedTree('autumn', Number(variant), valley);
     if (valley && (kind === 'fir' || kind === 'broadleaf')) return forestModel(kind === 'fir', Number(variant));
     if (kind === 'legacyBarn') return buildingModel('barn', Number(variant), true);
     if (kind === 'palm') return palmModel(Number(variant) % 3);
@@ -204,7 +209,7 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
     const groups = useMemo(() => {
         const result = new Map<string, Placement[]>();
         for (const [key, placements] of ring) {
-            result.set(key, [...placements]);
+            result.set(world.season === 'autumn' ? key.replace(/^broadleaf:/, 'autumnCrown:') : key, [...placements]);
         }
         for (const object of objects) {
             if (object.id === movingId || (camp && clearsCamp(camp, object.x, object.z))) {
@@ -227,6 +232,20 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
                 world.season === 'winter' &&
                 (object.kind === 'fir' || object.kind === 'broadleaf') &&
                 terrain.relief(object.x + 0.5, object.z + 0.5) > 2.84;
+            const palm = isPalm(object, terrain);
+            const turned =
+                object.kind === 'broadleaf' &&
+                !palm &&
+                (world.season === 'autumn'
+                    ? 'autumnCrown'
+                    : world.season === 'spring' && blossoms(object) && 'springCrown');
+            const tree = snow
+                ? object.kind === 'fir'
+                    ? 'frozenFir'
+                    : 'frozenCrown'
+                : palm
+                  ? 'palm'
+                  : turned || object.kind;
             const key =
                 object.kind === 'cabin'
                     ? 'cabin:0:' + cabinLevel(snapshot, object)
@@ -234,7 +253,7 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
                       ? (object.kind === 'barn' && object.width * object.depth === 12 ? 'legacyBarn' : object.kind) +
                         ':' +
                         (frames.get(object.id) ?? 0)
-                      : `${snow ? (object.kind === 'fir' ? 'frozenFir' : 'frozenCrown') : isPalm(object, terrain) ? 'palm' : object.kind}:${variantOf(object, treePhases, restingBushes)}`;
+                      : `${tree}:${variantOf(object, treePhases, restingBushes)}`;
             const list = result.get(key) ?? [];
             list.push(dress(terrain, object));
             result.set(key, list);
@@ -345,6 +364,13 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
             ),
         [brushKey, cover, islandTrim, camp],
     );
+    const litter = useMemo(() => {
+        const tones = world.season === 'autumn' ? AUTUMN : world.season === 'spring' ? BLOSSOM : null;
+        if (!tones) return [];
+        return cover.litter
+            .filter((drop) => world.season === 'autumn' || drop.blossoms)
+            .map((drop, i) => ({ ...drop, tint: tones[drop.variant][i % 3 ? 1 : 0] }));
+    }, [cover, world.season]);
     useLayoutEffect(() => {
         runtime.brush = meadow.index;
         return () => {
@@ -482,6 +508,16 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
                 items={cover.mushrooms}
                 castShadow
             />
+            <Batch geometry={scatterModel('litter').solid} material={materials.world} items={litter} receiveShadow />
+            {terrain.valley && (
+                <ValleyLife
+                    terrain={terrain}
+                    occupancy={occupancy}
+                    flowers={cover.flowers}
+                    season={world.season}
+                    rain={world.weather === 'rain'}
+                />
+            )}
             <Batch geometry={blobGeometry} material={materials.blob} items={blobs} renderOrder={1} />
 
             {bridges.map((part) => (

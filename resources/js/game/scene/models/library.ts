@@ -1,5 +1,6 @@
 import { shelterFromSnow } from '../snow';
 import { landStone } from './granite';
+import { AUTUMN, BLOSSOM, buildLeafLitter, turnFoliage } from './seasons';
 import { canopy, spruce, understory } from './woodland';
 import { isBuilding, type BuildingKind } from '../../world/production';
 import { buildPuttingCourse } from './putting';
@@ -174,7 +175,7 @@ export function cropModel(kind: string, stage: CropStage): ModelGeometry {
     return once(`crop:${kind}:${stage}`, () => roofed(buildCrop(kind, stage), 0.6));
 }
 
-export type ScatterKind = 'grass' | 'flower' | 'mushroom' | 'pebble' | 'reeds' | 'cloud';
+export type ScatterKind = 'grass' | 'flower' | 'mushroom' | 'pebble' | 'reeds' | 'cloud' | 'litter';
 
 const SCATTER: Record<ScatterKind, () => ModelGeometry> = {
     grass: buildGrassTuft,
@@ -183,6 +184,7 @@ const SCATTER: Record<ScatterKind, () => ModelGeometry> = {
     pebble: () => landStone('pebble'),
     reeds: buildReeds,
     cloud: buildCloud,
+    litter: buildLeafLitter,
 };
 
 export function scatterModel(kind: ScatterKind): ModelGeometry {
@@ -256,6 +258,20 @@ export function forestModel(fir: boolean, variant: number) {
 }
 export function fernModel(variant: number) {
     return once('fern:' + variant, () => understory(variant));
+}
+/** A broadleaf in spring blossom or autumn colour. */
+export function turnedTree(season: 'spring' | 'autumn', variant: number, valley: boolean) {
+    return once(`${season}:${valley}:${variant}`, () => {
+        const tree = valley ? canopy(variant) : buildBroadleaf(variant);
+        const tones = (season === 'spring' ? BLOSSOM : AUTUMN)[variant % AUTUMN.length];
+        if (tree.solid) turnFoliage(tree.solid, tones);
+        if (tree.leaves) {
+            const green = tree.leaves;
+            let turned: ReturnType<typeof green>;
+            tree.leaves = () => (turned ??= turnFoliage(green(), tones));
+        }
+        return tree;
+    });
 }
 export function frostedTree(fir: boolean, variant: number, valley = false) {
     return once('frost:' + String(valley) + ':' + String(fir) + ':' + variant, () => {

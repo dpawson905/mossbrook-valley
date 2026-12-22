@@ -1,8 +1,11 @@
 import { useFrame } from '@react-three/fiber';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import type { Group } from 'three';
 import { runtime } from '../state/runtime';
 import { smoothstep } from '../world/random';
+import type { Season } from '../api/types';
+import { day } from '../world/daylight';
+import { inPlot, tileIndex, type Occupancy } from '../world/grid';
 import type { Terrain } from '../world/terrain';
 import { creekTime } from './creek/materials';
 import { Sculpt } from './geometry/sculpt';
@@ -99,20 +102,39 @@ function fawnModel() {
 let monarch: ReturnType<typeof wing> | null = null;
 let bird: ReturnType<typeof jayModel> | null = null;
 let deer: ReturnType<typeof fawnModel> | null = null;
-function Butterfly({ index, rain }: { index: number; rain: boolean }) {
+interface Haunt {
+    x: number;
+    y: number;
+    z: number;
+}
+
+function Butterfly({
+    index,
+    rain,
+    at,
+    shy = false,
+}: {
+    index: number;
+    rain: boolean;
+    at: Haunt;
+    /** Out of sight once the light goes. */
+    shy?: boolean;
+}) {
     const root = useRef<Group>(null);
     useFrame(() => {
         const g = root.current;
         if (!g) return;
+        g.visible = !shy || day.night < 0.35;
+        if (!g.visible) return;
         const t = creekTime.value + index * 9.54;
         const flying = rain ? 0.1 : smoothstep(-0.87, 0.04, Math.sin(t * 0.405));
-        const radius = index === 0 ? 0.48 : 1.16 + index * 0.147;
-        const a = t * (0.56 + index * 0.047) + Math.sin(t * 0.75) * 0.51;
+        const radius = index === 0 ? 0.48 : 1.16 + (index % 5) * 0.147;
+        const a = t * (0.56 + (index % 5) * 0.047) + Math.sin(t * 0.75) * 0.51;
         const flutter = Math.sin(t * 18) * 0.69 * (0.19 + flying * 0.81);
         g.position.set(
-            18.5 + Math.sin(a) * radius,
-            0.49 + (0.49 + 0.23 * Math.sin(t * 2.53) + 0.09 * Math.sin(t * 4)) * flying,
-            13.5 + Math.cos(a * 1.37) * radius * 0.69,
+            at.x + Math.sin(a) * radius,
+            at.y + (0.49 + 0.23 * Math.sin(t * 2.53) + 0.09 * Math.sin(t * 4)) * flying,
+            at.z + Math.cos(a * 1.37) * radius * 0.69,
         );
         g.rotation.set(0.098 * Math.cos(a), a, 0.24 * Math.sin(a * 1.8));
         g.children[0].rotation.z = 0.55 + flutter;
@@ -128,31 +150,101 @@ function Butterfly({ index, rain }: { index: number; rain: boolean }) {
     );
 }
 
-export function Wildlife({ terrain, day, rain }: { terrain: Terrain; day: number; rain: boolean }) {
+const GLADE: Haunt = { x: 18.5, y: 0.49, z: 13.5 };
+
+function Jay({ terrain, x, z }: { terrain: Terrain; x: number; z: number }) {
     const jay = (bird ??= jayModel());
+    const root = useRef<Group>(null);
+    const head = useRef<Group>(null);
+    useFrame(() => {
+        if (!root.current || !head.current) return;
+        root.current.visible = day.night < 0.6;
+        if (!root.current.visible) return;
+        const t = creekTime.value;
+        const glide = t % 13;
+        const hop = smoothstep(3.2, 3.89, glide) - smoothstep(8, 8.56, glide);
+        const px = x + JAY_HOP.x * hop,
+            pz = z + JAY_HOP.z * hop;
+        const lift = Math.sin(Math.PI * hop);
+        root.current.position.set(px, terrain.groundHeight(px, pz) + 0.354 * lift, pz);
+        root.current.rotation.y = 0.65 + Math.sin(t * 0.54) * 0.96 + lift * 0.9;
+        head.current.rotation.set(
+            -0.07 + 0.25 * Math.max(0, Math.sin(t * 3.42)),
+            0.56 * Math.tanh(Math.sin(t * 1.8) * 3),
+            0.244 * Math.sin(t * 2.7),
+        );
+    });
+    return (
+        <group ref={root} scale={1.2} dispose={null}>
+            <mesh geometry={jay.body} material={sceneMaterials().world} castShadow />
+            <group ref={head} position={[0, 0.337, 0.106]}>
+                <mesh geometry={jay.head} material={sceneMaterials().world} castShadow />
+            </group>
+        </group>
+    );
+}
+
+const JAY_HOP = { x: 1.31, z: -0.29 };
+
+/** The nearest clear flower patch to the market, where people will meet the jay. */
+export function jayPerch(occupancy: Occupancy, flowers: readonly Haunt[]): Haunt | undefined {
+    const stall = Math.max(0, occupancy.stall.indexOf(1));
+    const marketX = stall % occupancy.width;
+    const marketZ = Math.floor(stall / occupancy.width);
+    let best: Haunt | undefined;
+    let nearest = Infinity;
+    for (const spot of flowers) {
+        const away = Math.hypot(spot.x - marketX, spot.z - marketZ);
+        if (away < 3.5 || away >= nearest) continue;
+        const clear = [0, 0.5, 1].every((hop) => {
+            const x = Math.floor(spot.x + JAY_HOP.x * hop);
+            const z = Math.floor(spot.z + JAY_HOP.z * hop);
+            if (!inPlot(occupancy, x, z)) return false;
+            const tile = tileIndex(occupancy, x, z);
+            return !occupancy.objects[tile] && !occupancy.water[tile] && !occupancy.crops[tile];
+        });
+        if (!clear) continue;
+        best = spot;
+        nearest = away;
+    }
+    return best;
+}
+
+/** Butterflies over the meadow flowers from spring to autumn, and one jay that stays all year and roosts at night. */
+export function ValleyLife({
+    terrain,
+    occupancy,
+    flowers,
+    season,
+    rain,
+}: {
+    terrain: Terrain;
+    occupancy: Occupancy;
+    flowers: readonly Haunt[];
+    season: Season;
+    rain: boolean;
+}) {
+    const haunts = useMemo(() => {
+        const count = Math.min(10, flowers.length);
+        return Array.from({ length: count }, (_, i) => flowers[Math.floor(((i + 0.5) * flowers.length) / count)]);
+    }, [flowers]);
+    const perch = useMemo(() => jayPerch(occupancy, flowers), [flowers]);
+    return (
+        <>
+            {season !== 'winter' && haunts.map((at, i) => <Butterfly key={i} index={i} rain={rain} at={at} shy />)}
+            {perch && <Jay terrain={terrain} x={perch.x} z={perch.z} />}
+        </>
+    );
+}
+
+export function Wildlife({ terrain, day, rain }: { terrain: Terrain; day: number; rain: boolean }) {
     const doe = (deer ??= fawnModel());
-    const blue = useRef<Group>(null),
-        head = useRef<Group>(null),
-        curious = useRef<Group>(null);
+    const curious = useRef<Group>(null);
     const east = day % 2 === 0;
     const x = east ? 14 : 5.1,
         z = east ? 14.76 : 13.36;
     useFrame(() => {
         const t = creekTime.value;
-        if (blue.current && head.current) {
-            const glide = t % 13;
-            const hop = smoothstep(3.2, 3.89, glide) - smoothstep(8, 8.56, glide);
-            const px = 4.514 + 1.31 * hop,
-                pz = 21.11 - 0.29 * hop;
-            const lift = Math.sin(Math.PI * hop);
-            blue.current.position.set(px, terrain.groundHeight(px, pz) + 0.354 * lift, pz);
-            blue.current.rotation.y = 0.65 + Math.sin(t * 0.54) * 0.96 + lift * 0.9;
-            head.current.rotation.set(
-                -0.07 + 0.25 * Math.max(0, Math.sin(t * 3.42)),
-                0.56 * Math.tanh(Math.sin(t * 1.8) * 3),
-                0.244 * Math.sin(t * 2.7),
-            );
-        }
         if (curious.current) {
             const wary = smoothstep(5, 2, Math.hypot(runtime.player.x - x, runtime.player.z - z));
             const drink = smoothstep(-0.55, 0.49, Math.cos(t * 0.465)) * (1 - wary);
@@ -166,14 +258,9 @@ export function Wildlife({ terrain, day, rain }: { terrain: Terrain; day: number
     return (
         <group dispose={null}>
             {[0, 1, 2, 3, 4].map((i) => (
-                <Butterfly key={i} index={i} rain={rain} />
+                <Butterfly key={i} index={i} rain={rain} at={GLADE} />
             ))}
-            <group ref={blue} scale={1.2}>
-                <mesh geometry={jay.body} material={sceneMaterials().world} castShadow />
-                <group ref={head} position={[0, 0.337, 0.106]}>
-                    <mesh geometry={jay.head} material={sceneMaterials().world} castShadow />
-                </group>
-            </group>
+            <Jay terrain={terrain} x={4.514} z={21.11} />
             <group position={[x, terrain.groundHeight(x, z), z]} rotation-y={east ? 0.18 : -0.092}>
                 <mesh geometry={doe.body} material={sceneMaterials().world} castShadow receiveShadow />
                 <group ref={curious} position={[0, 0.781, 0.354]}>
