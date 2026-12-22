@@ -64,6 +64,20 @@ pub mod sales {
         })
         .await
     }
+
+    pub mod after_hours {
+        use super::*;
+
+        pub async fn store(
+            Authenticated(player): Authenticated<User>,
+            Valid(input): Valid<Sale>,
+        ) -> laravel::Result<Json<Snapshot>> {
+            home::play(player, |home| {
+                merchant::sell_after_hours(home, input.rotation_id, &input.kind, input.quantity)
+            })
+            .await
+        }
+    }
 }
 
 pub mod crafts {

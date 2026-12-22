@@ -1,5 +1,6 @@
 import { favorsOpen } from './progress';
 import type { Neighbor, NeighborId, Snapshot } from '../api/types';
+import { friendlyLine } from './friendship';
 
 const stories: Record<NeighborId, readonly string[]> = {
     bea: [
@@ -104,6 +105,8 @@ export function smallTalk(person: Neighbor, s: Snapshot, hour: number, visit = 0
         0,
         seasonal[person.id],
     );
+    const warmth = friendlyLine(person);
+    if (warmth) lines.splice(1, 0, warmth);
     if (s.world.festival === 'lantern') {
         lines.unshift(festive[person.id][dusk || late ? 1 : 0]);
     }

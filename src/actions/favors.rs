@@ -247,6 +247,7 @@ pub async fn respond(mut home: Homestead, id: Uuid, fulfill: bool) -> laravel::R
         home.increment(Homestead::coins, current.coins).await?;
         inventory::credit(&home, &current.reward.kind, current.reward.quantity).await?;
         goals::record(&mut home, "favor").await?;
+        goals::record(&mut home, "neighborly").await?;
         saved.last_delivered = Some(current.input.kind.clone());
         current.fulfilled += 1;
         current.available_at = Some((now.div_euclid(DAY) + 1) * DAY);

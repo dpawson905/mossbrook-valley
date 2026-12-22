@@ -83,6 +83,8 @@ const TRAIL: [(GlenSite, Tile, Discovery); 4] = [
     ),
 ];
 
+pub(super) const KEEPSAKES: u32 = TRAIL.len() as u32;
+
 #[derive(Serialize)]
 pub struct Glen {
     width: i16,
@@ -230,6 +232,7 @@ pub async fn find(mut home: Homestead, site: GlenSite, day: Option<i64>) -> lara
         award(&home, *tile, &[discovery.reward]).await?;
         glen.found_at.insert(site, now);
         goals::record(&mut home, "keepsake").await?;
+        goals::reach(&mut home, "trailkeeper", glen.found_at.len() as u32).await?;
         format!("{} added to your journal with a mark from the stones.", discovery.name)
     };
     update!(home { glen }).await?;

@@ -51,6 +51,11 @@ const ideaArt: Record<string, Art> = {
     pet: 'field:dog',
     favor: 'neighbors:bea',
     keepsake: 'field:blue_feather',
+    bounty: 'field:vegetable_basket',
+    pantry: 'kitchen:blueberry_pie',
+    neighborly: 'neighbors:letter',
+    species: 'creek:fish_journal',
+    trailkeeper: 'field:leaf_journal',
 };
 
 function GoalRow({ goal }: { goal: Goal }) {

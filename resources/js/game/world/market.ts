@@ -44,6 +44,11 @@ export function sellPrice(merchant: Merchant, kind: string): number | null {
     return offerFor(merchant, kind)?.sell ?? null;
 }
 
+/** What the sale box beside the closed stall pays: four fifths of the counter price, never under a coin. */
+export function boxPrice(price: number): number {
+    return Math.max(1, Math.floor((price * 4) / 5));
+}
+
 /**
  * What the stall's `featured` flag means for one offer. Anything he sells is a marked-down
  * `special` to buy and pays nothing extra sold back; only a made good is `wanted` at a better price.

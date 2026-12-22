@@ -199,6 +199,14 @@ describe('leads in the Field journal', () => {
         expect(later.some((g) => g.key === 'welcome')).toBe(false);
         expect(favorsOpen(snapshot)).toBe(true);
     });
+    it('offers a longer goal only after the first small win of its kind', () => {
+        const s = firstCamp();
+        s.progression.level = 5;
+        for (const g of s.world.goals.slice(0, 12)) g.progress = g.target;
+        expect(visibleGoals(s).map((g) => g.key)).toEqual(['bounty', 'pantry', 'neighborly']);
+        s.world.goals.find((g) => g.key === 'artisan')!.progress = 0;
+        expect(visibleGoals(s).map((g) => g.key)).toEqual(['artisan', 'bounty', 'neighborly']);
+    });
     it('keeps an existing relationship and reveals the fishing plan through a discovery', () => {
         const s = firstCamp();
         s.neighbors[0].favor.fulfilled = 1;

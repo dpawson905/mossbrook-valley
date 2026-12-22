@@ -109,6 +109,8 @@ const PLURALS: Record<string, readonly [one: string, many: string]> = {
     stone: ['stone', 'stone'],
     fiber: ['fiber', 'fiber'],
     milk: ['milk', 'milk'],
+    tomato_soup: ['bowl of tomato soup', 'bowls of tomato soup'],
+    creek_chowder: ['bowl of creek chowder', 'bowls of creek chowder'],
 };
 
 /** A counted amount in a sentence: "3 carrots", "1 apple", "6 berries", "12 wood". */

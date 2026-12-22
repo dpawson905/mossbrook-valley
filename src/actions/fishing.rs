@@ -555,6 +555,8 @@ async fn keep(home: &mut Homestead, cast: &FishingCast, now: Timestamp) -> larav
         .await?;
     }
     goals::reach(home, "first_catch", 1).await?;
+    let species = home.fish_species().await?;
+    goals::reach(home, "species", species).await?;
     let mut message = format!("Caught a {} measuring {length} cm.", fish.name);
     let year_round = |fish: &Species| fish.habitat == Habitat::Creek && fish.season.is_none();
     if year_round(fish) && !home.unlocks.contains(&ObjectKind::RiversideGazebo) {

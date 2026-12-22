@@ -47,6 +47,15 @@ export function favorsOpen(s: Snapshot) {
     return !s.opening || s.progression.level >= 2 || s.neighbors.some((n) => n.favor.fulfilled > 0);
 }
 
+/** Longer goals, each waiting on the first small win of its kind. */
+const NEXT: readonly [first: GoalKey, then: GoalKey][] = [
+    ['harvest', 'bounty'],
+    ['artisan', 'pantry'],
+    ['favor', 'neighborly'],
+    ['angler', 'species'],
+    ['keepsake', 'trailkeeper'],
+];
+
 /** Keep the server's goal counters intact. Reveal only a few things this farmer can actually try. */
 export function visibleGoals(s: Snapshot): Goal[] {
     const { level } = s.progression;
@@ -67,6 +76,9 @@ export function visibleGoals(s: Snapshot): Goal[] {
         if (level >= 2) pool.push('artisan');
         if (level >= 3 && !s.player.is_guest && !s.player.demo_expires_at) pool.push('welcome');
         pool.push('gather', 'lanterns');
+        for (const [first, then] of NEXT) {
+            if (farm.some((g) => g.key === first && goalDone(g))) pool.push(then);
+        }
     }
     return pool
         .flatMap((key) => {

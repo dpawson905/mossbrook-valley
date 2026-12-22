@@ -268,7 +268,8 @@ async fn pick(mut home: Homestead, crops: &[Crop], time: &Clock) -> laravel::Res
         .await?;
     }
     record_harvest(&mut home, crops).await?;
-    goals::add(&mut home, "harvest", crops.len() as u32).await
+    goals::add(&mut home, "harvest", crops.len() as u32).await?;
+    goals::add(&mut home, "bounty", crops.len() as u32).await
 }
 
 async fn record_harvest(home: &mut Homestead, crops: &[Crop]) -> laravel::Result<()> {

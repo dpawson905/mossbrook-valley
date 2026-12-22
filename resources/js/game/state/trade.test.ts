@@ -59,6 +59,35 @@ beforeEach(() => {
 });
 
 describe('when Rowan closes', () => {
+    it('takes goods in the sale box at its own lower price, and only until the stall opens', async () => {
+        const toBox = vi.spyOn(api, 'sellToBox').mockResolvedValue(answer(() => ({ message: 'Sold.' })));
+        const sell = vi.spyOn(api, 'sell');
+        const now = snapshot.server_time;
+        snapshot = withStock(snapshot, 'carrot', 5);
+        snapshot.merchant.hours = {
+            time_zone: 'America/New_York',
+            opens_at: now + 60,
+            closes_at: now + 60 + 8 * 3600,
+            next_opens_at: now + 60 + 24 * 3600,
+        };
+        // Room in the purse for two at sixteen each, but not at the counter's twenty.
+        snapshot.world.coins = MAX_COINS - 32;
+        setState({ snapshot });
+        expect(await trade('box', 'carrot', 2)).toBe(true);
+        expect(toBox).toHaveBeenCalledExactlyOnceWith({
+            rotation_id: snapshot.merchant.id,
+            kind: 'carrot',
+            quantity: 2,
+        });
+
+        snapshot.merchant.hours.opens_at = now - 60;
+        setState({ snapshot });
+        expect(await trade('box', 'carrot', 1)).toBe(false);
+        expect(toBox).toHaveBeenCalledTimes(1);
+        expect(sell).not.toHaveBeenCalled();
+        expect(lastToast()?.text).toContain('full price');
+    });
+
     it('lets a customer keep their items and coins when closing catches an open quote', async () => {
         const sell = vi.spyOn(api, 'sell');
         const buy = vi.spyOn(api, 'buy');

@@ -131,7 +131,12 @@ export type GoalKey =
     | 'artisan'
     | 'pet'
     | 'favor'
-    | 'keepsake';
+    | 'keepsake'
+    | 'bounty'
+    | 'pantry'
+    | 'neighborly'
+    | 'species'
+    | 'trailkeeper';
 
 export interface Goal {
     /** One of `GoalKey`; left open so a newer server goal still lists. */

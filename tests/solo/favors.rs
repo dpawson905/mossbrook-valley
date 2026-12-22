@@ -300,6 +300,7 @@ async fn consecutive_daily_visits_cycle_through_every_request_before_repeating(
     assert_eq!(lines.len(), 48);
     assert_eq!(memories.len(), 48);
     assert_eq!(goal(&state, "favor"), 1);
+    assert_eq!(goal(&state, "neighborly"), 10);
     let paid = state.clone();
     for (id, mut first) in NEIGHBORS.into_iter().zip(orders) {
         let mut second = Vec::new();

@@ -1,8 +1,11 @@
 use super::*;
+use app::models::InventoryItem;
+use laravel::model::create;
 use laravel::time::Timestamp;
 
 const BUY: &str = "/game/merchant/buy";
 const SELL: &str = "/game/merchant/sell";
+const BOX: &str = "/game/merchant/box";
 
 fn new_york_market() -> Application {
     app::testing::configure()
@@ -167,4 +170,44 @@ async fn tomorrow_opens_at_local_nine_across_both_daylight_saving_changes(app: A
         autumn.json()["merchant"]["hours"],
         hours("2026-10-31T13:00:00Z", "2026-10-31T21:00:00Z", "2026-11-01T14:00:00Z")
     );
+}
+
+#[laravel::test(app = new_york_market)]
+async fn the_sale_box_takes_goods_for_less_only_while_the_stall_is_closed(app: Application) -> laravel::Result<()> {
+    app.travel_to(instant("2026-07-01T12:59:58Z"));
+    let owner = register_valley(&app, signup()).await;
+    let player = User::find_or_fail(id(&owner)).await?;
+    let farm = Homestead::owned_by(&player).await?;
+    create!(InventoryItem {
+        homestead_id: farm.id,
+        kind: "carrot",
+        quantity: 5
+    })
+    .await?;
+    let before = home(&app, &owner).await.json();
+    let sale = json!({"rotation_id":before["merchant"]["id"],"kind":"carrot","quantity":2});
+
+    let mut stale = sale.clone();
+    stale["rotation_id"] = json!(before["merchant"]["id"].as_u64().unwrap() + 1);
+    on_island(&app, &owner, BOX, stale)
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["rotation_id"]);
+    on_island(&app, &owner, BUY, sale.clone())
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["merchant"]);
+    let sold = act(&app, &owner, BOX, sale.clone()).await;
+    assert_eq!(amount(&sold, "carrot"), 3);
+    assert_eq!(sold["world"]["coins"], 32);
+    assert_eq!(sold["opening"]["has_sold"], true);
+
+    app.travel(2.seconds());
+    on_island(&app, &owner, BOX, sale.clone())
+        .await
+        .assert_unprocessable()
+        .assert_invalid(&["merchant"]);
+    let counter = act(&app, &owner, SELL, sale).await;
+    assert_eq!(counter["world"]["coins"], 72);
+    Ok(())
 }

@@ -168,6 +168,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/interior/store", interior::destroy);
                 route.post("/merchant/buy", purchases::store);
                 route.post("/merchant/sell", sales::store);
+                route.post("/merchant/box", sales::after_hours::store);
                 route.post("/craft", crafts::store);
                 route.post("/storage", storage::store);
                 route.post("/workshop", workshop::store);

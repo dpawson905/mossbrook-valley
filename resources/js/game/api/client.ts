@@ -439,6 +439,7 @@ export const api = {
 
     buy: (input: TradeInput) => act('/game/merchant/buy', input),
     sell: (input: TradeInput) => act('/game/merchant/sell', input),
+    sellToBox: (input: TradeInput) => act('/game/merchant/box', input),
     craft: (kind: string, quantity: number) => act('/game/craft', { kind, quantity }),
 
     hireHelper: () => act('/game/helper/hire', {}),

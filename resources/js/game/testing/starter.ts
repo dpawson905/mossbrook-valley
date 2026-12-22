@@ -161,6 +161,11 @@ const GOALS: [key: string, label: string, target: number][] = [
     ['pet', 'Adopt and name a cat or dog', 1],
     ['favor', 'Help a neighbor with a favor', 1],
     ['keepsake', 'Discover a keepsake in the Glen', 1],
+    ['bounty', 'Harvest sixty ripe crops', 60],
+    ['pantry', 'Make twelve goods from your recipe book', 12],
+    ['neighborly', 'Help your neighbors with ten favors', 10],
+    ['species', 'Discover seven kinds of fish', 7],
+    ['trailkeeper', 'Find every keepsake along the Glen trail', 4],
 ];
 
 const KIT: [kind: string, quantity: number][] = [
@@ -477,6 +482,14 @@ const PRODUCE_PRICES: [kind: string, name: string, sell: number][] = [
     ['sunflower', 'Sunflower', 16],
     ['lavender', 'Lavender', 18],
     ['apple', 'Apple', 14],
+    ['radish', 'Radish', 6],
+    ['basil', 'Basil', 5],
+    ['lettuce', 'Lettuce', 9],
+    ['spinach', 'Spinach', 11],
+    ['potato', 'Potato', 14],
+    ['tomato', 'Tomato', 10],
+    ['pepper', 'Pepper', 12],
+    ['blueberry', 'Blueberry', 10],
     ['egg', 'Egg', 10],
     ['milk', 'Milk', 18],
     ['brook_trout', 'Brook trout', 5],
@@ -491,6 +504,10 @@ const CRAFT_PRICES: [kind: string, name: string, sell: number][] = [
     ['bouquet', 'Meadow bouquet', 50],
     ['harvest_soup', 'Harvest soup', 85],
     ['orchard_tart', 'Orchard tart', 49],
+    ['garden_salad', 'Garden salad', 36],
+    ['tomato_soup', 'Tomato soup', 50],
+    ['creek_chowder', 'Creek chowder', 48],
+    ['blueberry_pie', 'Blueberry pie', 54],
 ];
 
 function everyoneElse(now: number) {
@@ -636,6 +653,26 @@ function everyoneElse(now: number) {
                 kind: 'orchard_tart',
                 name: 'Orchard tart',
                 ingredients: [item('apple', 1), item('strawberry', 1), item('egg', 1)],
+            },
+            {
+                kind: 'garden_salad',
+                name: 'Garden salad',
+                ingredients: [item('lettuce', 1), item('spinach', 1), item('radish', 1)],
+            },
+            {
+                kind: 'tomato_soup',
+                name: 'Tomato soup',
+                ingredients: [item('tomato', 2), item('pepper', 1), item('basil', 1)],
+            },
+            {
+                kind: 'creek_chowder',
+                name: 'Creek chowder',
+                ingredients: [item('brook_trout', 1), item('potato', 1), item('milk', 1)],
+            },
+            {
+                kind: 'blueberry_pie',
+                name: 'Blueberry pie',
+                ingredients: [item('blueberry', 3), item('egg', 1)],
             },
         ],
     } satisfies Partial<Snapshot>;

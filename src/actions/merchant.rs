@@ -33,9 +33,13 @@ impl Hours {
     }
 }
 
+fn is_open(hours: &Hours, now: Timestamp) -> bool {
+    (hours.opens_at..hours.closes_at).contains(&now.as_second())
+}
+
 pub(super) fn require_open(now: Timestamp) -> laravel::Result<()> {
     let hours = Hours::at(now)?;
-    if !(hours.opens_at..hours.closes_at).contains(&now.as_second()) {
+    if !is_open(&hours, now) {
         invalid!(merchant => format!("Rowan's stall is closed. Visit daily from 9 AM to 5 PM ({}).", hours.time_zone));
     }
     Ok(())
@@ -153,6 +157,10 @@ fn stock(season: &str, festival: Option<&str>, period: i64) -> Vec<Offer> {
         ("bouquet", "Meadow bouquet", 50),
         ("harvest_soup", "Harvest soup", 85),
         ("orchard_tart", "Orchard tart", 49),
+        ("garden_salad", "Garden salad", 36),
+        ("tomato_soup", "Tomato soup", 50),
+        ("creek_chowder", "Creek chowder", 48),
+        ("blueberry_pie", "Blueberry pie", 54),
     ];
     for (index, (kind, name, price)) in crafts.into_iter().enumerate() {
         let featured = index == period.rem_euclid(crafts.len() as i64) as usize;
@@ -208,10 +216,17 @@ fn stock(season: &str, festival: Option<&str>, period: i64) -> Vec<Offer> {
     offers
 }
 
+impl Offer {
+    fn sale_price(&self) -> laravel::Result<i32> {
+        let Some(price) = self.sell.filter(|&price| price > 0 && self.unlock.is_none()) else {
+            invalid!(kind => "The merchant is not buying that item.");
+        };
+        Ok(price)
+    }
+}
+
 async fn offer(rotation_id: u64, kind: &str) -> laravel::Result<Offer> {
-    let time = Clock::read();
-    require_open(time.now)?;
-    let rotation = current(&time).await?;
+    let rotation = current(&Clock::read()).await?;
     if rotation.id != rotation_id {
         invalid!(rotation_id => "The merchant has fresh stock. Refresh the stall before trading.");
     }
@@ -222,6 +237,7 @@ async fn offer(rotation_id: u64, kind: &str) -> laravel::Result<Offer> {
 }
 
 pub async fn buy(mut home: Homestead, rotation_id: u64, kind: &str, quantity: i32) -> laravel::Result<String> {
+    require_open(Clock::read().now)?;
     let item = offer(rotation_id, kind).await?;
     let Some(price) = item.buy else {
         invalid!(kind => "The merchant buys this item but doesn't stock it.");
@@ -258,18 +274,32 @@ pub async fn buy(mut home: Homestead, rotation_id: u64, kind: &str, quantity: i3
     Ok(format!("Bought {quantity} × {} for {coins} coins.", item.name))
 }
 
-pub async fn sell(mut home: Homestead, rotation_id: u64, kind: &str, quantity: i32) -> laravel::Result<String> {
+pub async fn sell(home: Homestead, rotation_id: u64, kind: &str, quantity: i32) -> laravel::Result<String> {
+    require_open(Clock::read().now)?;
     let item = offer(rotation_id, kind).await?;
-    let Some(price) = item.sell.filter(|&price| price > 0 && item.unlock.is_none()) else {
-        invalid!(kind => "The merchant is not buying that item.");
-    };
+    let price = item.sale_price()?;
+    settle(home, &item, price, quantity).await
+}
+
+/// The box by the closed stall pays four fifths of the counter price, and never less than a coin.
+pub async fn sell_after_hours(home: Homestead, rotation_id: u64, kind: &str, quantity: i32) -> laravel::Result<String> {
+    let now = Clock::read().now;
+    if is_open(&Hours::at(now)?, now) {
+        invalid!(merchant => "Rowan is at the stall. Sell at the counter for the full price.");
+    }
+    let item = offer(rotation_id, kind).await?;
+    let price = (i64::from(item.sale_price()?) * 4 / 5).max(1) as i32;
+    settle(home, &item, price, quantity).await
+}
+
+async fn settle(mut home: Homestead, item: &Offer, price: i32, quantity: i32) -> laravel::Result<String> {
     let Some(coins) = price
         .checked_mul(quantity)
         .filter(|&coins| home.coins.checked_add(coins).is_some())
     else {
         invalid!(quantity => "That sale would exceed the coin limit. Sell fewer items or spend some coins first.");
     };
-    inventory::debit(&home, kind, quantity).await?;
+    inventory::debit(&home, &item.kind, quantity).await?;
     if let Some(mut opening) = home.opening.clone()
         && !opening.has_sold
     {

@@ -1,5 +1,5 @@
 use super::*;
-use app::models::{Favor, Homestead};
+use app::models::{CropKind, Favor, Homestead};
 use laravel::model::update;
 
 const HIRE: &str = "/game/helper/hire";
@@ -25,7 +25,7 @@ async fn old_saves_gain_new_goals_and_offers_once_without_losing_progress_or_exp
     .await?;
     let resumed = home(&app, &owner).await;
     assert_eq!(resumed["progression"]["level"], 3);
-    assert_eq!(resumed["world"]["goals"].as_array().unwrap().len(), 12);
+    assert_eq!(resumed["world"]["goals"].as_array().unwrap().len(), 17);
     assert_eq!(resumed["neighbors"].as_array().unwrap().len(), 3);
     assert_eq!(resumed["player"], first["player"]);
     post(&app, &owner, HIRE, json!({}))
@@ -37,6 +37,30 @@ async fn old_saves_gain_new_goals_and_offers_once_without_losing_progress_or_exp
     for field in ["goals", "kit_hired_at", "kit_watered", "favors", "glen"] {
         assert!(summary.get(field).is_none());
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn later_goals_count_what_an_older_save_already_did(app: Application) -> laravel::Result<()> {
+    let (owner, _) = start(&app).await?;
+    let mut farm = Homestead::owned_by(&owner).await?;
+    let mut goals = farm.goals.0.clone();
+    goals.truncate(12);
+    let mut favors = farm.favors.0.clone();
+    for (favor, fulfilled) in favors.iter_mut().zip([2, 5]) {
+        favor.request.fulfilled = fulfilled;
+    }
+    let mut glen = farm.glen.clone();
+    glen.harvested_crops = [(CropKind::Carrot, 50), (CropKind::Turnip, 30)].into();
+    update!(farm { goals, favors, glen }).await?;
+
+    let resumed = home(&app, &owner).await;
+    assert_eq!(goal(&resumed, "bounty"), 60);
+    assert_eq!(goal(&resumed, "neighborly"), 7);
+    for key in ["pantry", "species", "trailkeeper"] {
+        assert_eq!(goal(&resumed, key), 0);
+    }
+    assert_eq!(home(&app, &owner).await["world"]["goals"], resumed["world"]["goals"]);
     Ok(())
 }
 

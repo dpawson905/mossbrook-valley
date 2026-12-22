@@ -5,12 +5,13 @@ import { useState, useEffect, type ReactNode } from 'react';
 import type { Merchant, MerchantOffer, Snapshot } from '../../api/types';
 import { openBag } from '../../state/actions';
 import { useGame, setState, type MarketTab } from '../../state/store';
-import { trade, type TradeSide } from '../../state/trade';
+import { trade, type Counter } from '../../state/trade';
 import { formatGrowthTime, formatTime, formatWait } from '../../world/calendar';
 import { creekFish, favorsOpen } from '../../world/progress';
 import { stockOf } from '../../world/grid';
 import {
     betterMade,
+    boxPrice,
     buyLimit,
     clampQuantity,
     featureOf,
@@ -36,7 +37,7 @@ const QUIET = 'parchment-sm pressable font-display rounded-full px-3 py-0.5 text
 
 interface RowProps {
     offer: MerchantOffer;
-    side: TradeSide;
+    side: Counter;
     price: number;
     /** A line of flavour under the name: what it grows into, or how many are in the bag. */
     detail: ReactNode;
@@ -105,8 +106,15 @@ function TradeRow({ offer, side, price, detail, limit, blocked, tag, open, onTog
             {open && (
                 <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 border-t-2 border-caramel/25 px-2 py-2">
                     {children}
-                    {side === 'sell' ? (
-                        <SellControls kind={offer.kind} name={offer.name} stock={limit} price={price} coins={coins} />
+                    {side !== 'buy' ? (
+                        <SellControls
+                            kind={offer.kind}
+                            name={offer.name}
+                            stock={limit}
+                            price={price}
+                            coins={coins}
+                            to={side}
+                        />
                     ) : limit < 1 ? (
                         <p className="flex-1 px-1 text-[0.86rem] font-semibold text-cocoa-soft">{blocked}</p>
                     ) : (
@@ -237,7 +245,7 @@ function BuyList({ snapshot, start }: { snapshot: Snapshot; start: string | null
 // Selling
 // ---------------------------------------------------------------------------------------------
 
-function SellList({ snapshot, start }: { snapshot: Snapshot; start: string | null }) {
+function SellList({ snapshot, start, box = false }: { snapshot: Snapshot; start: string | null; box?: boolean }) {
     const [open, setOpen] = useState<string | null>(start);
     const goods = wares(snapshot);
 
@@ -256,8 +264,8 @@ function SellList({ snapshot, start }: { snapshot: Snapshot; start: string | nul
             <TradeRow
                 key={offer.kind}
                 offer={offer}
-                side="sell"
-                price={price}
+                side={box ? 'box' : 'sell'}
+                price={box ? boxPrice(price) : price}
                 detail={wanted ? `Paying extra this rotation · ×${stock} in your bag` : `×${stock} in your bag`}
                 limit={stock}
                 blocked={null}
@@ -280,7 +288,9 @@ function SellList({ snapshot, start }: { snapshot: Snapshot; start: string | nul
     return (
         <>
             <p className="px-1 pb-1.5 text-center text-[0.8rem] font-semibold text-cocoa-soft">
-                Choose a stack to sell some or all of it.
+                {box
+                    ? `The box pays four fifths of ${snapshot.merchant.name}’s usual price.`
+                    : 'Choose a stack to sell some or all of it.'}
             </p>
             <ul className="flex flex-col gap-1.5">{goods.map(row)}</ul>
         </>
@@ -302,7 +312,9 @@ const TABS: readonly { id: MarketTab; label: string }[] = [
     { id: 'sell', label: 'Sell' },
 ];
 
-export function ClosedMarket({ merchant, now }: { merchant: Merchant; now: number }) {
+export function ClosedMarket({ snapshot, now }: { snapshot: Snapshot; now: number }) {
+    const { merchant } = snapshot;
+    const start = useGame((state) => (state.market.tab === 'sell' ? state.market.kind : null));
     return (
         <Panel title="Market closed" art="build:merchant">
             <div className="inset-card flex items-center gap-3 rounded-2xl p-3">
@@ -321,6 +333,9 @@ export function ClosedMarket({ merchant, now }: { merchant: Merchant; now: numbe
                 <br />
                 <span className="text-cocoa-soft">— {merchant.name}</span>
             </p>
+            <Section title="Sale box">
+                <SellList snapshot={snapshot} start={start} box />
+            </Section>
         </Panel>
     );
 }
@@ -330,7 +345,7 @@ export function MarketPanel({ snapshot }: { snapshot: Snapshot }) {
     return marketOpen(snapshot.merchant, now) ? (
         <Trading snapshot={snapshot} now={now} />
     ) : (
-        <ClosedMarket merchant={snapshot.merchant} now={now} />
+        <ClosedMarket snapshot={snapshot} now={now} />
     );
 }
 

@@ -1,7 +1,8 @@
 use laravel::model::update;
 use serde::Serialize;
 
-use crate::models::{Goal, Homestead, ObjectKind};
+use super::glen::KEEPSAKES;
+use crate::models::{FishingRecord, Goal, Homestead, ObjectKind};
 
 pub fn starter() -> Vec<Goal> {
     [
@@ -21,6 +22,11 @@ pub fn starter() -> Vec<Goal> {
         ("pet", "Adopt and name a cat or dog", 1),
         ("favor", "Help a neighbor with a favor", 1),
         ("keepsake", "Discover a keepsake in the Glen", 1),
+        ("bounty", "Harvest sixty ripe crops", 60),
+        ("pantry", "Make twelve goods from your recipe book", 12),
+        ("neighborly", "Help your neighbors with ten favors", 10),
+        ("species", "Discover seven kinds of fish", 7),
+        ("trailkeeper", "Find every keepsake along the Glen trail", KEEPSAKES),
     ]
     .into_iter()
     .map(|(key, label, target)| Goal {
@@ -41,8 +47,16 @@ pub struct Progression {
 }
 
 impl Homestead {
+    pub(super) async fn fish_species(&self) -> laravel::Result<u32> {
+        let species = FishingRecord::query()
+            .filter(FishingRecord::homestead_id.eq(self.id))
+            .count()
+            .await?;
+        Ok(species as u32)
+    }
+
     pub fn progression(&self) -> Progression {
-        const THRESHOLDS: [usize; 5] = [0, 2, 5, 8, 11];
+        const THRESHOLDS: [usize; 7] = [0, 2, 5, 8, 11, 14, 16];
         let completed_goals = self.goals.iter().filter(|goal| goal.progress >= goal.target).count();
         let level = THRESHOLDS.partition_point(|&threshold| threshold <= completed_goals);
         let next_level_at = THRESHOLDS.get(level).copied();
@@ -61,13 +75,27 @@ pub async fn include_new_goals(home: &mut Homestead) -> laravel::Result<()> {
         match goals.iter_mut().find(|existing| existing.key == goal.key) {
             Some(existing) if goal.key == "angler" => existing.label = goal.label,
             Some(_) => {}
-            None => goals.push(goal),
+            None => goals.push(Goal {
+                progress: head_start(home, &goal.key).await?.min(goal.target),
+                ..goal
+            }),
         }
     }
     if goals != home.goals.0 {
         update!(home { goals }).await?;
     }
     Ok(())
+}
+
+/// Later goals count what an older save has already done, wherever that was recorded.
+async fn head_start(home: &Homestead, key: &str) -> laravel::Result<u32> {
+    Ok(match key {
+        "bounty" => home.glen.harvested_crops.values().sum::<u64>() as u32,
+        "neighborly" => home.favors.iter().map(|favor| favor.request.fulfilled).sum(),
+        "species" => home.fish_species().await?,
+        "trailkeeper" => home.glen.found_at.len() as u32,
+        _ => 0,
+    })
 }
 
 pub async fn record(home: &mut Homestead, key: &str) -> laravel::Result<()> {

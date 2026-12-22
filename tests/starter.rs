@@ -631,7 +631,7 @@ async fn the_kit_does_not_complete_action_goals(app: Application) {
     }
     assert_eq!(kit["apple_sapling"], 3);
     let goals = snapshot["world"]["goals"].as_array().unwrap();
-    assert_eq!(goals.len(), 12);
+    assert_eq!(goals.len(), 17);
     for goal in goals {
         assert_eq!(goal["progress"], 0);
         assert!(goal["target"].as_u64().unwrap() > 0);

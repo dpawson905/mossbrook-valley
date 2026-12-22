@@ -47,6 +47,26 @@ pub const RECIPES: &[Recipe] = &[
         name: "Orchard tart",
         ingredients: &[item("apple", 1), item("strawberry", 1), item("egg", 1)],
     },
+    Recipe {
+        kind: "garden_salad",
+        name: "Garden salad",
+        ingredients: &[item("lettuce", 1), item("spinach", 1), item("radish", 1)],
+    },
+    Recipe {
+        kind: "tomato_soup",
+        name: "Tomato soup",
+        ingredients: &[item("tomato", 2), item("pepper", 1), item("basil", 1)],
+    },
+    Recipe {
+        kind: "creek_chowder",
+        name: "Creek chowder",
+        ingredients: &[item("brook_trout", 1), item("potato", 1), item("milk", 1)],
+    },
+    Recipe {
+        kind: "blueberry_pie",
+        name: "Blueberry pie",
+        ingredients: &[item("blueberry", 3), item("egg", 1)],
+    },
 ];
 
 pub async fn make(mut home: Homestead, kind: &str, quantity: i32) -> laravel::Result<String> {
@@ -59,5 +79,6 @@ pub async fn make(mut home: Homestead, kind: &str, quantity: i32) -> laravel::Re
     }
     inventory::credit(&home, kind, quantity).await?;
     goals::record(&mut home, "artisan").await?;
+    goals::add(&mut home, "pantry", quantity as u32).await?;
     Ok(format!("Made {quantity} × {}.", recipe.name))
 }

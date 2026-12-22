@@ -3,6 +3,7 @@ import { playSound } from '../audio/director';
 import { stockOf } from '../world/grid';
 import {
     batches,
+    boxPrice,
     buyLimit,
     clampQuantity,
     clampSale,
@@ -21,24 +22,33 @@ import { updateGuide } from './guide';
 
 export type TradeSide = 'buy' | 'sell';
 
+/** The sale box is always asked for by name, so nobody is paid its lower price by surprise at closing time. */
+export type Counter = TradeSide | 'box';
+
 /**
  * Buys from or sells to the merchant at the price showing. The rotation id travels with the
  * request, so a quote that changed in the meantime is refused by the server rather than filled at
  * a price the player never saw; nothing is retried or re-priced on their behalf.
  */
-export async function trade(side: TradeSide, kind: string, quantity: number): Promise<boolean> {
+export async function trade(side: Counter, kind: string, quantity: number): Promise<boolean> {
     const { snapshot, busy } = getState();
     if (!snapshot || busy) {
         return false;
     }
     const merchant = snapshot.merchant;
     const now = serverNow();
-    if (!marketOpen(merchant, now)) {
+    const open = marketOpen(merchant, now);
+    if (side === 'box' && open) {
+        toast('info', `${merchant.name} is back at the stall and pays full price at the counter.`);
+        return false;
+    }
+    if (side !== 'box' && !open) {
         toast('info', 'Market closed. ' + marketNotice(merchant, now) + '.');
         return false;
     }
+    const selling = side !== 'buy';
     const offer = offerFor(merchant, kind);
-    if (!offer || (side === 'sell' && offer.sell === null)) {
+    if (!offer || (selling && offer.sell === null)) {
         return false;
     }
     if (quoteExpired(merchant, now)) {
@@ -50,13 +60,13 @@ export async function trade(side: TradeSide, kind: string, quantity: number): Pr
     // whole stack of any size, sent as the one exact amount the player saw. Buying stops at 99.
     const { coins, unlocks } = snapshot.world;
     const stock = stockOf(snapshot.inventory, kind);
-    const amount =
-        side === 'sell'
-            ? clampSale(quantity, sellLimit(stock, offer.sell ?? 0, coins))
-            : clampQuantity(quantity, buyLimit(offer, coins, unlocks));
+    const price = side === 'box' ? boxPrice(offer.sell ?? 0) : (offer.sell ?? 0);
+    const amount = selling
+        ? clampSale(quantity, sellLimit(stock, price, coins))
+        : clampQuantity(quantity, buyLimit(offer, coins, unlocks));
     if (amount < 1 || amount !== quantity) {
         let reason = 'That is more than your coins cover.';
-        if (side === 'sell') {
+        if (selling) {
             reason =
                 Number.isInteger(quantity) && quantity >= 1 && quantity <= stock
                     ? 'Your purse cannot hold that many coins. Sell fewer, or spend some first.'
@@ -67,15 +77,17 @@ export async function trade(side: TradeSide, kind: string, quantity: number): Pr
     }
 
     const input = { rotation_id: merchant.id, kind, quantity: amount };
-    const result = await write(() => (side === 'buy' ? api.buy(input) : api.sell(input)));
+    const result = await write(() =>
+        side === 'buy' ? api.buy(input) : side === 'box' ? api.sellToBox(input) : api.sell(input),
+    );
     if (result.ok) {
-        const firstSale = side === 'sell' && snapshot.opening && !snapshot.opening.has_sold;
+        const firstSale = selling && snapshot.opening && !snapshot.opening.has_sold;
         toast(
             'success',
-            getState().snapshot?.message ?? (side === 'buy' ? 'Bought.' : 'Sold.'),
+            getState().snapshot?.message ?? (selling ? 'Sold.' : 'Bought.'),
             firstSale ? { title: 'Your first sale', icon: 'sale' } : undefined,
         );
-        if (side === 'sell' && !getState().guide.sold) updateGuide({ sold: true });
+        if (selling && !getState().guide.sold) updateGuide({ sold: true });
         playSound('coin');
         return true;
     }

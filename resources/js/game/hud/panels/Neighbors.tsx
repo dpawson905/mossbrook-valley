@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, HandHeart, MessageCircle, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ChevronRight, HandHeart, Heart, MessageCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Neighbor, Snapshot } from '../../api/types';
 import { closePanel, openMarket, togglePanel } from '../../state/actions';
@@ -19,6 +19,7 @@ import { smallTalk } from '../../world/conversation';
 import { localHour } from '../../world/clock';
 import { stockOf } from '../../world/grid';
 import { countOf } from '../../world/names';
+import { friendship } from '../../world/friendship';
 import { favorsOpen } from '../../world/progress';
 import { localSpot } from '../../world/villagers';
 import { Coins } from '../Coins';
@@ -49,6 +50,7 @@ export function PeoplePanel({ snapshot }: Props) {
                 {snapshot.neighbors.map((n) => {
                     const local = n.id !== 'rowan' ? runtime.locals.get(n.id) : null;
                     const resting = n.id === 'rowan' && !marketOpen(snapshot.merchant, now);
+                    const bond = friendship(n);
                     const hint = favorHint(snapshot, n.favor, now);
                     const where = resting
                         ? marketNotice(snapshot.merchant, now)
@@ -71,6 +73,11 @@ export function PeoplePanel({ snapshot }: Props) {
                                 <strong className="block font-display text-lg font-semibold">
                                     {n.name} <span className="text-sm text-cocoa-soft">· {n.role}</span>
                                 </strong>
+                                {bond && (
+                                    <small className="flex items-center gap-1 text-sm font-semibold text-berry">
+                                        <Heart size={13} fill="currentColor" aria-hidden /> {bond.label}
+                                    </small>
+                                )}
                                 <small className="block text-sm font-semibold">
                                     {where}
                                     {hint === 'ready' ? ' · Ready to give' : hint ? ' · New favor' : ''}
@@ -168,6 +175,7 @@ function Chat({ person, snapshot }: Props & { person: Neighbor }) {
     const [start] = useState(() => runtime.conversations[person.id]);
     const [lines] = useState(() => smallTalk(person, snapshot, getState().settings.previewHour ?? localHour(), start));
     const [line, change] = useState(0);
+    const bond = friendship(person);
     useEffect(() => {
         runtime.conversations[person.id] = start + line + 1;
     }, [person.id, line, start]);
@@ -196,9 +204,16 @@ function Chat({ person, snapshot }: Props & { person: Neighbor }) {
                 <>
                     <div className="inset-card mb-4 flex items-center gap-3 rounded-2xl p-3">
                         <AtlasIcon art={`neighbors:${person.id}`} className="size-18 shrink-0" />
-                        <p aria-live="polite" className="text-[1.01rem] leading-snug font-semibold">
-                            {lines[line]}
-                        </p>
+                        <div>
+                            <p aria-live="polite" className="text-[1.01rem] leading-snug font-semibold">
+                                {lines[line]}
+                            </p>
+                            {bond && (
+                                <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-berry">
+                                    <Heart size={13} fill="currentColor" aria-hidden /> {bond.label}
+                                </p>
+                            )}
+                        </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                         <button
@@ -242,7 +257,7 @@ export function ChatPanel({ snapshot }: Props) {
     const speaker = useGame((s) => s.speaker);
     const now = useServerNow();
     if (speaker === 'rowan' && !marketOpen(snapshot.merchant, now)) {
-        return <ClosedMarket merchant={snapshot.merchant} now={now} />;
+        return <ClosedMarket snapshot={snapshot} now={now} />;
     }
     const person = snapshot.neighbors.find((n) => n.id === speaker);
     return person ? <Chat key={speaker} snapshot={snapshot} person={person} /> : <PeoplePanel snapshot={snapshot} />;

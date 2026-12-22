@@ -14,9 +14,11 @@ interface SellControlsProps {
     name: string;
     /** How many of it the bag holds. */
     stock: number;
-    /** What the merchant pays for one in this rotation. */
+    /** What one fetches here in this rotation. */
     price: number;
     coins: number;
+    /** Whether it goes to the merchant or into the box outside his closed stall. */
+    to?: 'sell' | 'box';
 }
 
 /**
@@ -25,7 +27,7 @@ interface SellControlsProps {
  * exactly how many go and for how much. One sells the amount counted out; the other the lot.
  * Opening this sells nothing, and each press is one request for one exact amount of this one item.
  */
-export function SellControls({ kind, name, stock, price, coins }: SellControlsProps) {
+export function SellControls({ kind, name, stock, price, coins, to = 'sell' }: SellControlsProps) {
     const busy = useGame((state) => state.busy);
     const [quantity, setQuantity] = useState(1);
     const limit = sellLimit(stock, price, coins);
@@ -33,7 +35,7 @@ export function SellControls({ kind, name, stock, price, coins }: SellControlsPr
     const everything = count === stock;
 
     const sell = async (amount: number) => {
-        await trade('sell', kind, amount);
+        await trade(to, kind, amount);
         // Back to one, so the next press can never repeat a large sale by accident.
         setQuantity(1);
     };

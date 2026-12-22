@@ -1,4 +1,6 @@
 use super::*;
+use app::models::{Homestead, InventoryItem};
+use laravel::model::create;
 use laravel::time::Timestamp;
 
 const BUY: &str = "/game/merchant/buy";
@@ -578,5 +580,52 @@ async fn prices_quantities_and_crafting_are_authoritative_and_atomic(app: Applic
         post(&app, &owner, path, input).await.assert_unprocessable();
     }
     assert_eq!(home(&app, &owner).await, before);
+    Ok(())
+}
+
+#[laravel::test]
+async fn every_kitchen_dish_sells_for_more_than_its_ingredients_and_stocks_the_pantry(
+    app: Application,
+) -> laravel::Result<()> {
+    app::testing::sunny_start(&app);
+    let (owner, _) = start(&app).await?;
+    post(
+        &app,
+        &owner,
+        "/game/place",
+        json!({"kind":"workbench","x":16,"z":0,"rotation":0}),
+    )
+    .await
+    .assert_ok();
+    let farm = Homestead::owned_by(&owner).await?;
+    let dishes = [
+        ("garden_salad", vec![("lettuce", 1), ("spinach", 1), ("radish", 1)]),
+        ("tomato_soup", vec![("tomato", 2), ("pepper", 1), ("basil", 1)]),
+        ("creek_chowder", vec![("brook_trout", 1), ("potato", 1), ("milk", 1)]),
+        ("blueberry_pie", vec![("blueberry", 3), ("egg", 1)]),
+    ];
+    for (made, (dish, ingredients)) in dishes.into_iter().enumerate() {
+        for &(kind, quantity) in &ingredients {
+            InventoryItem::query()
+                .filter(InventoryItem::homestead_id.eq(farm.id) & InventoryItem::kind.eq(kind))
+                .delete()
+                .await?;
+            create!(InventoryItem {
+                homestead_id: farm.id,
+                kind,
+                quantity: quantity * 3
+            })
+            .await?;
+        }
+        let cooked = play(&app, &owner, CRAFT, json!({"kind":dish,"quantity":3})).await;
+        assert_eq!(amount(&cooked, dish), 3);
+        assert!(ingredients.iter().all(|(kind, _)| amount(&cooked, kind) == 0));
+        assert_eq!(goal(&cooked, "pantry"), 3 * (made as u64 + 1));
+        let raw: i64 = ingredients
+            .iter()
+            .map(|&(kind, quantity)| price(&cooked, kind, "sell") * i64::from(quantity))
+            .sum();
+        assert!(price(&cooked, dish, "sell") > raw, "{dish}");
+    }
     Ok(())
 }
