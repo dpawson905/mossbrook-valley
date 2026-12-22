@@ -428,7 +428,9 @@ export function Homestead({ snapshot, terrain }: HomesteadProps) {
                 items={meadow.grass}
                 receiveShadow
             />
-            <PatchBatch geometry={scatterModel('flower').solid} material={materials.sway} items={meadow.flowers} />
+            {world.season !== 'winter' && (
+                <PatchBatch geometry={scatterModel('flower').solid} material={materials.sway} items={meadow.flowers} />
+            )}
             {meadow.plants.map((items, i) => (
                 <PatchBatch
                     key={'hibiscus' + i}

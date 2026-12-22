@@ -11,6 +11,7 @@ import {
     type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { finishMaterial } from './surface';
+import { catchSnow } from './snow';
 import { stoneSurface } from './stoneSurface';
 import { lineOfSight } from './occlusion';
 
@@ -275,6 +276,10 @@ export function sceneMaterials(): SceneMaterials {
         finishMaterial(material);
     materials.stone.onBeforeCompile = (shader) => stoneSurface(shader, 'field');
     materials.stone.customProgramCacheKey = () => 'field-granite';
+    catchSnow(materials.world, 0.94);
+    catchSnow(materials.leaves, 0.82);
+    catchSnow(materials.stone, 0.92);
+    catchSnow(materials.sway, 0.4);
     for (const material of [
         materials.world,
         materials.leaves,

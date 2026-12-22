@@ -172,13 +172,15 @@ float sandLine = smoothstep(0.33,0.37,ledge)-smoothstep(0.37,0.555,ledge);
                 shale *= 1.0 + strat + 0.69*mottling + 0.10*(groove - 0.58) - 0.15*smoothstep(0.932,0.998,groove);
                 diffuseColor.rgb = mix(diffuseColor.rgb,vec3(0.145,0.412,0.057),sod*0.86);
                 diffuseColor.rgb = mix(diffuseColor.rgb,shale,face);
-                // Snow gathers on the two summits. Footpaths stay warm and the coast stays green.
+                // Deep drifts cover the summits. Lawns keep a thinner blanket, while footpaths and beaches stay clear.
                 float cold = smoothstep(1.68,1.98,vLift + mottling*.48) * uWinter;
                 float lee = .57 + .19*sin(vLand.x*1.23+cos(vLand.z*.874)+pigment*7.0)+.13*cos(vLand.z*1.9+fleck*5.0)+.14*sin(vLand.z*.5+vLand.x*.647);
 float drift = smoothstep(.22,.416,lee + (fleck-.57)*.72);
                 float shelter = smoothstep(.69,1.0, 1.0-face*.82);
                 vec3 powder = mix(vec3(.47,.68,.81),vec3(.91,.966,1.0),clamp(pigment*1.3+.1,0.0,1.0));
                 diffuseColor.rgb = mix(diffuseColor.rgb,powder,cold*shelter*(.085+.91*drift)*(1.0-.78*worn));
+                float lawn = isMeadow*(1.0-face)*uWinter*(1.0-smoothstep(.34,.66,worn));
+                diffuseColor.rgb = mix(diffuseColor.rgb,mix(powder,vec3(.84,.915,.99),.55),lawn*mix(.66,.97,drift));
             `,
             );
         wetGround(shader, creekTime);

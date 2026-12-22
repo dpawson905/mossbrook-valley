@@ -27,6 +27,7 @@ import type { Terrain } from '../world/terrain';
 import { objectPlacement } from './Homestead';
 import { foliageRange } from './quality';
 import { breeze, leafFocus, sceneMaterials, sceneTime } from './materials';
+import { snowfall } from './snow';
 import { prefersReducedMotion } from './creek/materials';
 import { cabinAnchors } from './models/cabin';
 import { CAMPFIRE_LIGHT, LANTERN_LIGHT } from './models/structures';
@@ -112,6 +113,15 @@ export function Atmosphere({ snapshot, terrain, skyRef }: AtmosphereProps) {
     const sources = useMemo(() => lightSources(snapshot, terrain), [snapshot, terrain]);
     const nearest = useRef<LightSource[]>([]);
     const weather = snapshot.world.weather;
+    const winter = snapshot.world.season === 'winter';
+
+    // The cabin interior shares these materials, so the snow stays outdoors.
+    useEffect(
+        () => () => {
+            snowfall.value = 0;
+        },
+        [],
+    );
 
     useEffect(() => {
         const light = sun.current;
@@ -134,6 +144,7 @@ export function Atmosphere({ snapshot, terrain, skyRef }: AtmosphereProps) {
         const drying = wet ? 0.78 : 0.19;
         wetness.value += (wet - wetness.value) * (state.frame === 0 ? 1 : Math.min(1, delta * drying));
         surfaceDetail.value = getState().quality;
+        snowfall.value = winter ? 1 : 0;
 
         state.overcast += (overcastFor(weather) - state.overcast) * Math.min(1, delta * 0.6);
         breeze.value = prefersReducedMotion() ? 0.08 : 0.92 + 0.42 * state.overcast;

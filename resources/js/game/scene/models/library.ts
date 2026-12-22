@@ -1,3 +1,4 @@
+import { shelterFromSnow } from '../snow';
 import { landStone } from './granite';
 import { canopy, spruce, understory } from './woodland';
 import { isBuilding, type BuildingKind } from '../../world/production';
@@ -62,6 +63,12 @@ function once(key: string, build: () => ModelGeometry): ModelGeometry {
     return model;
 }
 
+/** Winter snow stays off the parts under this model's roof, and `swept` thins the rest. */
+function roofed(model: ModelGeometry, swept = 0): ModelGeometry {
+    if (model.solid) shelterFromSnow(model.solid, swept);
+    return model;
+}
+
 /** How many distinct sculpts exist for kinds that vary from one instance to the next. */
 export const VARIANTS: Partial<Record<ObjectKind, number>> = { fir: 3, broadleaf: 4, shrub: 3, stone: 4 };
 
@@ -71,18 +78,18 @@ const BUILDERS: Partial<Record<ObjectKind, () => ModelGeometry>> = {
     path: buildPath,
     campfire: buildCampfire,
     bench: buildBench,
-    workbench: buildWorkbench,
+    workbench: () => roofed(buildWorkbench()),
     hammock: buildHammock,
     picnic_table: buildPicnicTable,
     fence: buildFence,
-    well: buildWell,
+    well: () => roofed(buildWell()),
     flowerpot: buildFlowerpot,
     trellis: buildTrellis,
     spring_blossom: buildSpringBlossom,
     summer_parasol: buildSummerParasol,
     autumn_maple: buildAutumnMaple,
     winter_wreath: buildWinterWreath,
-    riverside_gazebo: buildRiversideGazebo,
+    riverside_gazebo: () => roofed(buildRiversideGazebo()),
     wind_chime_arbor: buildWindChimeArbor,
     fallen_timber: buildFallenTimber,
     weed: buildWeed,
@@ -93,7 +100,7 @@ const farmBuildings = { coop: buildCoop, greenhouse: buildGreenhouse, lumber_yar
 export function buildingModel(kind: BuildingKind, stage: number, compact = false) {
     return once((compact ? 'legacy:' : '') + kind + ':' + stage, () => {
         if (kind === 'mini_golf') return buildPuttingCourse(stage);
-        if (kind !== 'barn') return stage ? smallFrame(kind, stage) : farmBuildings[kind]();
+        if (kind !== 'barn') return stage ? smallFrame(kind, stage) : roofed(farmBuildings[kind]());
         if (!stage) return buildBarn(compact);
         const frame = barnFrame(stage);
         if (!compact) {
@@ -123,7 +130,7 @@ export function objectModel(kind: ObjectKind, variant = 0, cabinLevel = 1): Mode
         case 'bed':
             return once(kind + ':' + variant, () => buildGarden(kind === 'bed', variant));
         case 'cabin':
-            return once(`cabin:${cabinLevel}`, () => buildCabin(cabinLevel));
+            return once(`cabin:${cabinLevel}`, () => roofed(buildCabin(cabinLevel)));
         case 'fir':
             return once(`fir:${variant}`, () => buildFir(variant));
         case 'broadleaf':
@@ -153,7 +160,7 @@ export function objectModel(kind: ObjectKind, variant = 0, cabinLevel = 1): Mode
 }
 
 export function marketStallModel(open = true): ModelGeometry {
-    return once(open ? 'market-stall' : 'market-closed', () => buildMarketStall(open));
+    return once(open ? 'market-stall' : 'market-closed', () => roofed(buildMarketStall(open), 0.45));
 }
 
 /** The henhouse nest with one, two or three eggs showing. */
@@ -162,7 +169,7 @@ export function nestModel(eggs: 1 | 2 | 3): ModelGeometry {
 }
 
 export function cropModel(kind: string, stage: CropStage): ModelGeometry {
-    return once(`crop:${kind}:${stage}`, () => buildCrop(kind, stage));
+    return once(`crop:${kind}:${stage}`, () => roofed(buildCrop(kind, stage), 0.6));
 }
 
 export type ScatterKind = 'grass' | 'flower' | 'mushroom' | 'pebble' | 'reeds' | 'cloud';
