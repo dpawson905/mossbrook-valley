@@ -1,0 +1,144 @@
+# The database and storage outlive application releases. This stack never creates either.
+x-app: &app
+    image: ghcr.io/dpawson905/mossbrook-valley/app:${VALLEY_COMMIT:?Set the full tested dev commit}
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 30s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs:
+        - /tmp:mode=1777,size=64m
+    volumes:
+        - storage:/game/storage
+    networks: [default, database]
+    environment: &settings
+        APP_NAME: Mossbrook Valley
+        APP_URL: ${VALLEY_URL:?Set the public origin}
+        APP_KEY: ${VALLEY_APP_KEY:?Reuse the existing application key}
+        APP_ENV: production
+        APP_DEBUG: 'false'
+        SERVER_HOST: 0.0.0.0
+        SERVER_PORT: '8000'
+        SERVER_SHUTDOWN_TIMEOUT: '20'
+        HEARTHSTEAD_INVITE_REQUIRED: 'true'
+        HEARTHSTEAD_MARKET_TIMEZONE: ${VALLEY_MARKET_TIMEZONE:-America/New_York}
+        HEARTHSTEAD_TRUST_PROXY: 'false'
+        LOG_CHANNEL: stderr
+        LOG_LEVEL: info
+        OTEL_SDK_DISABLED: 'true'
+        SESSION_DRIVER: database
+        SESSION_COOKIE: mossbrook_session
+        SESSION_LIFETIME: '120'
+        SESSION_ENCRYPT: 'true'
+        SESSION_HTTP_ONLY: 'true'
+        SESSION_SAME_SITE: lax
+        CACHE_STORE: database
+        QUEUE_CONNECTION: database
+        DB_CONNECTION: postgres
+        DATABASE_URL: postgres://mossbrook:${VALLEY_DB_PASSWORD:?Set the game database password}@postgres:5432/mossbrook
+        BROADCAST_CONNECTION: reverb
+        REVERB_APP_ID: mossbrook
+        REVERB_APP_KEY: ${VALLEY_REVERB_KEY:?Set the Reverb identifier}
+        REVERB_APP_SECRET: ${VALLEY_REVERB_SECRET:?Set the Reverb signing secret}
+        REVERB_HOST: reverb
+        REVERB_PORT: '8514'
+        REVERB_SCHEME: http
+        REVERB_SERVER_HOST: 0.0.0.0
+        REVERB_SERVER_PORT: '8514'
+        REVERB_APP_ALLOWED_ORIGINS: ${VALLEY_HOST:?Set the public hostname}
+        REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM: none
+        INERTIA_SSR: 'false'
+        MAIL_MAILER: log
+
+x-mail: &mail
+    HEARTHSTEAD_MAIL: ${VALLEY_MAIL:-false}
+    RESEND_API_KEY: ${VALLEY_RESEND_KEY:-}
+    RESEND_EMAIL: ${VALLEY_RESEND_EMAIL:-}
+    MAIL_FROM_NAME: Mossbrook Valley
+
+x-ready: &ready
+    migrate:
+        condition: service_completed_successfully
+
+x-probe: &probe
+    interval: 10s
+    start_period: 15s
+    timeout: 5s
+    retries: 6
+
+services:
+    migrate:
+        <<: *app
+        restart: 'no'
+        command: ['migrate', '--force']
+
+    reverb:
+        <<: *app
+        command: ['reverb:start']
+        depends_on: *ready
+        healthcheck:
+            <<: *probe
+            test: ['CMD', 'health', '8514']
+
+    app:
+        <<: *app
+        environment:
+            <<: [*settings, *mail]
+            HEARTHSTEAD_TRUST_PROXY: 'true'
+        depends_on: *ready
+        healthcheck:
+            <<: *probe
+            test: ['CMD', 'health', '8000']
+
+    worker:
+        <<: *app
+        command: ['queue:work', 'database', '--queue=homesteads,default', '--sleep=1']
+        environment:
+            <<: [*settings, *mail]
+        depends_on: *ready
+
+    scheduler:
+        <<: *app
+        command: ['schedule:work']
+        depends_on: *ready
+
+    gateway:
+        image: ghcr.io/dpawson905/mossbrook-valley/gateway:${VALLEY_COMMIT:?Set the full tested dev commit}
+        pull_policy: never
+        restart: unless-stopped
+        security_opt: [no-new-privileges:true]
+        cap_drop: [ALL]
+        environment:
+            VALLEY_HOST: ${VALLEY_HOST:?Set the public hostname}
+            VALLEY_SCHEME: ${VALLEY_SCHEME:-https}
+            VALLEY_PROXY_IP: ${VALLEY_PROXY_IP:?Set the trusted proxy address}
+            NGINX_ENTRYPOINT_LOCAL_RESOLVERS: '1'
+            NGINX_ENVSUBST_FILTER: '^(VALLEY_|NGINX_LOCAL_RESOLVERS)'
+        ports:
+            - '127.0.0.1:${VALLEY_PORT:-8240}:8080'
+        networks:
+            default: {}
+            proxy:
+                aliases: [mossbrook-gateway]
+        depends_on:
+            app:
+                condition: service_healthy
+            reverb:
+                condition: service_healthy
+        healthcheck:
+            <<: *probe
+            test: ['CMD-SHELL', "wget -q -O /dev/null --header='Host: ${VALLEY_HOST}' http://127.0.0.1:8080/up"]
+
+networks:
+    database:
+        external: true
+        name: ${VALLEY_DATABASE_NETWORK:?Set the existing database network}
+    proxy:
+        external: true
+        name: ${VALLEY_PROXY_NETWORK:?Set the existing proxy network}
+
+volumes:
+    storage:
+        external: true
+        name: ${VALLEY_STORAGE_VOLUME:?Set the existing storage volume}
