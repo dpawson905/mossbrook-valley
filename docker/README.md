@@ -1,6 +1,47 @@
 # Hosting Mossbrook Valley on one machine
 
-Run the commands from the project root on the machine that will host the game. This setup builds local images. It uses no Git remote, external image registry for the game, or Google account. A new stack starts with an empty PostgreSQL database. The desktop launcher and the hosted game have separate settings and saves.
+For an existing hosted game managed through GitHub, see [Portainer releases](#portainer-releases). For a fresh installation, run the commands below from the project root on the host. The standalone setup builds local images and starts with an empty PostgreSQL database. The desktop launcher and the hosted game have separate settings and saves.
+
+## Portainer releases
+
+The personal repository is [dpawson905/mossbrook-valley](https://github.com/dpawson905/mossbrook-valley). A push to `dev` runs the Rust and browser checks. On success, GitHub Actions publishes Linux amd64 `app` and `gateway` images to GHCR tagged with the full commit. Pull requests only run checks. Deployments are manual. This gateway includes the Cloudflare configuration and assumes the trusted proxy setup below.
+
+1. Compare the checkout with GitHub and check the [CI run](https://github.com/dpawson905/mossbrook-valley/actions/workflows/ci.yml) for the exact commit. Review any new migrations. Back up the database, application storage and private settings, then verify a restore before switching.
+
+   ```bash
+   git status --short --branch
+   git rev-parse HEAD
+   git ls-remote origin refs/heads/dev
+   ```
+
+2. Preload both images on the Docker endpoint. Set `SHA` to the verified 40-character commit and `DOCKER_HOST_SSH` to the trusted SSH target. Use the personal GitHub CLI profile with package read access. This example uses Bash, Skopeo and jq on the workstation and keeps the registry token off the Docker host.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   test "$(gh api user --jq .login)" = dpawson905
+   [[ $SHA =~ ^[0-9a-f]{40}$ ]]
+   stage=$(mktemp -d)
+   trap 'rm -rf -- "$stage"' EXIT
+   gh auth token | skopeo login --authfile "$stage/auth" -u dpawson905 --password-stdin ghcr.io
+   for name in app gateway; do
+       ref="ghcr.io/dpawson905/mossbrook-valley/$name:$SHA"
+       skopeo --override-os linux --override-arch amd64 copy --authfile "$stage/auth" \
+           "docker://$ref" "docker-archive:$stage/$name.tar:$ref"
+       gzip -c "$stage/$name.tar" | ssh "$DOCKER_HOST_SSH" docker image load
+       ssh "$DOCKER_HOST_SSH" docker image inspect "$ref" | \
+           jq -e --arg sha "$SHA" '.[0].Config.Labels["org.opencontainers.image.revision"] == $sha' >/dev/null
+   done
+   ```
+
+3. Use a Portainer **Git repository** stack with the public repository URL, `refs/heads/dev` and `docker/portainer.yaml`. Leave automatic updates and image re-pulling off. Confirm that the branch still matches the tested commit before redeploying. Set `VALLEY_COMMIT`, `VALLEY_DATABASE_NETWORK` (with PostgreSQL reachable as `postgres`), `VALLEY_STORAGE_VOLUME` and `VALLEY_PROXY_NETWORK`. Reuse the private game, proxy and optional mail settings from the existing installation. Never supply the database administrator password to this stack. Limit access to stack variables and backups.
+4. Let players finish. Stop the old gateway, scheduler, worker, web app and Reverb before starting the replacement. Leave PostgreSQL up. Check that the migration exits successfully, the app, Reverb and gateway are healthy, and exactly one scheduler and worker are running. The original standalone Compose commands can start a second set of services. Use Portainer for subsequent app releases.
+5. Compare the running image labels with GitHub using the command below on the Docker host. Check the public `/up`, `/api/game-release`, browser assets and WebSocket handshake against the tested release. For a compatible rollback, restore the prior Compose definition and image pair with the same settings. If a migration changed the schema, confirm backward compatibility before restarting older code.
+
+   ```bash
+   docker ps --filter label=com.docker.compose.project=mossbrook-valley \
+       --format '{{.Names}}  {{.Label "org.opencontainers.image.revision"}}  {{.Status}}'
+   ```
 
 ## First launch
 

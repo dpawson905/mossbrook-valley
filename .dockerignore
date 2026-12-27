@@ -27,6 +27,7 @@
 !docker/health
 !docker/create-game.sql
 !docker/gateway.conf.template
+!docker/cloudflare.conf
 **/.env*
 **/*.key
 **/*.pem

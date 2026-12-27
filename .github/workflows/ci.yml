@@ -2,8 +2,9 @@ name: CI
 
 on:
     push:
-        branches: [main, master, 0.x]
+        branches: [dev]
     pull_request:
+    workflow_dispatch:
 
 permissions:
     contents: read
@@ -16,9 +17,10 @@ jobs:
     rust:
         name: Rust
         runs-on: ubuntu-latest
+        timeout-minutes: 35
         services:
             postgres:
-                image: postgres:18-alpine
+                image: postgres:17-alpine
                 env:
                     POSTGRES_PASSWORD: password
                     POSTGRES_DB: laravel
@@ -32,36 +34,44 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # Override .cargo/config.toml's shared local build-dir for rust-cache...
-            CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            APP_NAME: Mossbrook Valley
             DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
         steps:
-            - uses: actions/checkout@v7
-
-            - uses: dtolnay/rust-toolchain@stable
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
+                  persist-credentials: false
+
+            - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+              with:
+                  toolchain: '1.100.0'
                   components: rustfmt, clippy
 
             - name: Check formatting
               run: cargo fmt --check
 
-            - uses: Swatinem/rust-cache@v2
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
               with:
                   cache-on-failure: true
 
             - name: Lint
-              run: cargo clippy --all-targets -- -D warnings
+              run: cargo clippy --locked --all-targets -- -D warnings
 
             - name: Test
-              run: cargo test
+              env:
+                  # Multi-player fixtures advance the clock by up to a year. Expiry tests set their own lifetime.
+                  SESSION_LIFETIME: '527040'
+              run: cargo test --locked
 
     frontend:
         name: Frontend
         runs-on: ubuntu-latest
+        timeout-minutes: 15
         steps:
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
 
-            - uses: actions/setup-node@v7
+            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
               with:
                   node-version: 24
                   cache: npm
@@ -75,5 +85,65 @@ jobs:
             - name: Lint and format
               run: npm run check
 
+            - name: Test
+              env:
+                  # Vitest loads the Vite config in serve mode without starting a dev server.
+                  LARAVEL_BYPASS_ENV_CHECK: '1'
+              run: npm test
+
             - name: Build assets
               run: npm run build
+
+            - name: Validate Portainer stack
+              env:
+                  VALLEY_COMMIT: ${{ github.sha }}
+                  VALLEY_DATABASE_NETWORK: test-database
+                  VALLEY_PROXY_NETWORK: test-proxy
+                  VALLEY_PROXY_IP: 127.0.0.1
+                  VALLEY_STORAGE_VOLUME: test-storage
+              run: |
+                  export VALLEY_ENV_FILE="$RUNNER_TEMP/valley-test.env"
+                  scripts/prepare-docker https://game.example.com
+                  docker compose --env-file "$VALLEY_ENV_FILE" -f docker/portainer.yaml config --quiet
+
+    images:
+        name: Publish ${{ matrix.image }}
+        needs: [rust, frontend]
+        if: github.repository == 'dpawson905/mossbrook-valley' && github.ref == 'refs/heads/dev' && github.event_name != 'pull_request'
+        runs-on: ubuntu-latest
+        timeout-minutes: 45
+        permissions:
+            contents: read
+            packages: write
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - image: app
+                      file: Dockerfile
+                    - image: gateway
+                      file: docker/gateway.Dockerfile
+                      target: cloudflare
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ secrets.GITHUB_TOKEN }}
+            - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  file: ${{ matrix.file }}
+                  target: ${{ matrix.target }}
+                  platforms: linux/amd64
+                  push: true
+                  tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ github.sha }}
+                  labels: |
+                      org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+                      org.opencontainers.image.revision=${{ github.sha }}
+                  cache-from: type=gha,scope=${{ matrix.image }}
+                  cache-to: type=gha,mode=max,scope=${{ matrix.image }}
